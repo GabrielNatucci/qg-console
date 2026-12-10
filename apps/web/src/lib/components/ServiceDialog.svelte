@@ -95,6 +95,14 @@
     removeButton?.focus();
   }
 
+  /**
+   * Guarda a edição em andamento como rascunho, para retomá-la depois do login
+   * (usado quando a sessão expira na confirmação de remoção).
+   */
+  export function keepDraftForLogin() {
+    saveDraft();
+  }
+
   function saveDraft() {
     if (!keepDraft) return;
     saveServiceDraft({ values: $state.snapshot(values), service: $state.snapshot(edited) });

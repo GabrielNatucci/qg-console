@@ -19,20 +19,30 @@
   let submitting = $state(false);
   let returnFocusTo: HTMLElement | null = null;
   let onCancel: (() => void) | undefined;
+  let onLogin: (() => void) | undefined;
   let skipFocusOnClose = false;
 
   const id = $props.id();
 
+  interface OpenOptions {
+    /** Recebe o foco depois de remover (ou ao cancelar, sem `oncancel`). */
+    focusAfter?: HTMLElement | null;
+    /** Chamada ao cancelar, por exemplo para voltar à edição. */
+    oncancel?: () => void;
+    /** Chamada ao clicar em Entrar no aviso de sessão expirada, por exemplo para guardar a edição. */
+    onlogin?: () => void;
+  }
+
   /**
-   * Pede confirmação para remover `target`. Ao cancelar, chama `cancelled` (por
-   * exemplo, para voltar à edição) ou, sem ele, devolve o foco a `focusAfter`.
-   * Depois de remover, o foco vai para `focusAfter` ou para `fallbackFocus`.
+   * Pede confirmação para remover `target`. Depois de remover, o foco vai para
+   * `focusAfter` ou, se ele sumiu, para `fallbackFocus`.
    */
-  export async function open(target: EditedService, focusAfter: HTMLElement | null, cancelled?: () => void) {
+  export async function open(target: EditedService, options: OpenOptions = {}) {
     if (!dialog || dialog.open) return;
     service = { ...target };
-    returnFocusTo = focusAfter;
-    onCancel = cancelled;
+    returnFocusTo = options.focusAfter ?? null;
+    onCancel = options.oncancel;
+    onLogin = options.onlogin;
     error = '';
     sessionExpired = false;
     submitting = false;
@@ -120,7 +130,7 @@
           <span>
             {error}
             {#if sessionExpired}
-              <a href="/login">Entrar</a>
+              <a href="/login" onclick={() => onLogin?.()}>Entrar</a>
             {/if}
           </span>
         </p>

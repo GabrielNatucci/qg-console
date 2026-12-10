@@ -25,7 +25,11 @@
   }
 
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
-    removeDialog?.open(service, returnFocusTo, () => editDialog?.resume());
+    removeDialog?.open(service, {
+      focusAfter: returnFocusTo,
+      oncancel: () => editDialog?.resume(),
+      onlogin: () => editDialog?.keepDraftForLogin()
+    });
   }
 
   const addButton = () => document.getElementById('add-service-button');
