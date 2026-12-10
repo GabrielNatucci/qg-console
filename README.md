@@ -34,6 +34,29 @@ Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do
 
 Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada.
 
+## Acesso de administrador
+
+Qualquer pessoa que abre o painel pode ver os serviços. Toda alteração exige uma sessão de admin: entre pelo botão **Entrar**, no canto superior direito, ou em `/login`. Com a sessão aberta, aparecem os botões de edição e o botão **Sair**.
+
+**Senha inicial.** O admin é criado na primeira vez que o container `web` sobe:
+
+- se `QG_ADMIN_PASSWORD` estiver definida no `.env` (mínimo de 8 caracteres), essa é a senha;
+- se não estiver, o container gera uma senha aleatória e a mostra uma única vez nos logs:
+
+  ```sh
+  docker compose logs web | grep "Senha inicial"
+  ```
+
+A senha fica no SQLite apenas como hash (scrypt). Depois que o admin existe, `QG_ADMIN_PASSWORD` é ignorada e pode ser removida do `.env`.
+
+**Esqueci a senha.** Gere uma nova senha. O comando também encerra todas as sessões abertas:
+
+```sh
+docker compose exec web node packages/core/dist/cli/reset-admin-password.js
+```
+
+**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
+
 ## Desenvolvimento com Docker
 
 ```sh
@@ -48,6 +71,23 @@ npm run check
 npm run build
 ```
 
+## Testes
+
+Os testes unitários usam [Vitest](https://vitest.dev/) e rodam com Node.js 24, sem Docker:
+
+```sh
+npm test
+```
+
+O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. O worker e o web importam o `@qg/core` compilado, então rode `npm run build -w @qg/core` antes de testá-los isoladamente. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
+
+O smoke test valida a stack do Compose de pé, incluindo os cartões e os status do painel:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up --build --wait
+node scripts/smoke.mjs
+```
+
 ## Estrutura
 
 ```text
@@ -58,18 +98,20 @@ packages/
   core/
     src/                Acesso ao SQLite e código compartilhado
     migrations/         Migrações SQL versionadas
-scripts/                Teste da página inicial
+scripts/                Smoke test da stack do Compose
 .github/workflows/      Validação e publicação das imagens
 Dockerfile              Estágios de build e imagens web e worker
 compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe uma mensagem de boas-vindas. Cadastro de serviços, monitoramento, preferências e widgets ficam para as próximas etapas.
+A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões de edição da barra superior só aparecem para o admin e continuam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
+
+As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O teste confirma que a página de boas-vindas responde. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |
