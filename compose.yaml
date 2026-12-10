@@ -1,0 +1,31 @@
+name: qg-console
+
+services:
+  web:
+    image: ${QG_IMAGE_PREFIX:-ghcr.io/gabrielnatucci/qg-console}-web:${QG_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    environment:
+      ORIGIN: ${QG_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${QG_BIND_ADDRESS:-127.0.0.1}:${QG_PORT:-3000}:3000"
+    volumes:
+      - sqlite:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    image: ${QG_IMAGE_PREFIX:-ghcr.io/gabrielnatucci/qg-console}-worker:${QG_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    volumes:
+      - sqlite:/data
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  sqlite:
