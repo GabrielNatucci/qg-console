@@ -79,19 +79,21 @@ describe('handle', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('recusa escrita sem Origin nem Sec-Fetch-Site', async () => {
-    const request = new Request(`${ORIGIN}/login`, { method: 'POST', body: 'password=x' });
+  it('recusa escrita sem Origin, mesmo com Sec-Fetch-Site same-origin', async () => {
+    const request = new Request(`${ORIGIN}/login`, {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'same-origin' },
+      body: 'password=x'
+    });
     const { response } = await runHandle(request);
     expect(response.status).toBe(403);
   });
 
-  it('aceita Sec-Fetch-Site same-origin quando falta Origin', async () => {
-    const request = new Request(`${ORIGIN}/login`, {
-      method: 'POST',
-      headers: { 'sec-fetch-site': 'same-origin' }
-    });
-    const { response } = await runHandle(request);
-    expect(response.status).toBe(200);
+  it('deixa entrar e sair sem sessão, se a origem for a mesma', async () => {
+    for (const path of ['/login', '/logout']) {
+      const { response } = await runHandle(formRequest(path, {}));
+      expect(response.status).toBe(200);
+    }
   });
 
   it('deixa a escrita passar com sessão válida da mesma origem', async () => {
@@ -153,6 +155,13 @@ describe('login', () => {
     const event = { request, url: new URL(request.url), cookies, getClientAddress: () => '10.0.0.9' } as AnyEvent;
     await expect(actions.default(event)).rejects.toSatisfy(isRedirect);
     expect(cookies.options.get(SESSION_COOKIE)).toMatchObject({ secure: true });
+  });
+
+  it('conta tentativas simultâneas antes de verificar a senha', async () => {
+    const attempts = Array.from({ length: MAX_FAILED_LOGINS + 3 }, () => login('senha-errada'));
+    const statuses = (await Promise.all(attempts)).map(({ result }) => (result as { status: number }).status);
+    expect(statuses.filter((status) => status === 400)).toHaveLength(MAX_FAILED_LOGINS);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(3);
   });
 
   it('não aceita mais a senha antiga depois da recuperação', async () => {

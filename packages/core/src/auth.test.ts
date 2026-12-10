@@ -10,6 +10,7 @@ import {
   hashPassword,
   hasAdmin,
   isValidSession,
+  loginAdmin,
   SESSION_TTL_MS,
   setAdminPassword,
   verifyAdminPassword,
@@ -88,6 +89,26 @@ describe('setAdminPassword', () => {
     expect(await verifyAdminPassword(database, 'senha-antiga')).toBe(false);
     expect(await verifyAdminPassword(database, 'senha-nova-123')).toBe(true);
     expect(isValidSession(database, session.token)).toBe(false);
+    expect(sessionCount()).toBe(0);
+  });
+});
+
+describe('loginAdmin', () => {
+  it('abre uma sessão com a senha certa e recusa a errada', async () => {
+    await ensureAdmin(database, 'senha-certa-1');
+    const session = await loginAdmin(database, 'senha-certa-1');
+    expect(session && isValidSession(database, session.token)).toBe(true);
+    expect(await loginAdmin(database, 'senha-errada')).toBeUndefined();
+    expect(sessionCount()).toBe(1);
+  });
+
+  it('não abre sessão se a senha for trocada durante a verificação', async () => {
+    await ensureAdmin(database, 'senha-antiga');
+    const newHash = await hashPassword('senha-nova-1');
+    const pending = loginAdmin(database, 'senha-antiga');
+    // A recuperação conclui enquanto o scrypt do login ainda roda.
+    database.prepare('UPDATE admin SET password_hash = ? WHERE id = 1').run(newHash);
+    expect(await pending).toBeUndefined();
     expect(sessionCount()).toBe(0);
   });
 });

@@ -21,6 +21,7 @@ export class LoginLimiter {
   }
 
   registerFailure(client: string, now = Date.now()) {
+    this.#prune(now);
     const entry = this.#failures.get(client);
     if (!entry || now - entry.since >= this.windowMs) {
       this.#failures.set(client, { count: 1, since: now });
@@ -31,6 +32,17 @@ export class LoginLimiter {
 
   reset(client: string) {
     this.#failures.delete(client);
+  }
+
+  get size() {
+    return this.#failures.size;
+  }
+
+  /** Remove as entradas cuja janela já expirou. */
+  #prune(now: number) {
+    for (const [client, entry] of this.#failures) {
+      if (now - entry.since >= this.windowMs) this.#failures.delete(client);
+    }
   }
 }
 

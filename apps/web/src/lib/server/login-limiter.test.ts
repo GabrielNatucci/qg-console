@@ -17,4 +17,12 @@ describe('LoginLimiter', () => {
     limiter.registerFailure('a', 10);
     expect(limiter.isBlocked('a', 20)).toBe(false);
   });
+
+  it('descarta entradas expiradas de outros clientes', () => {
+    const limiter = new LoginLimiter(3, 1_000);
+    limiter.registerFailure('a', 0);
+    limiter.registerFailure('b', 0);
+    limiter.registerFailure('c', 2_000);
+    expect(limiter.size).toBe(1);
+  });
 });

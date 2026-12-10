@@ -116,6 +116,33 @@ export async function verifyAdminPassword(database: DatabaseSync, password: stri
   return verifyPassword(password, stored);
 }
 
+/**
+ * Confere a senha e abre uma sessão. A sessão só é criada se a senha conferida
+ * ainda for a vigente: uma recuperação concluída durante o scrypt invalida o login.
+ */
+export async function loginAdmin(
+  database: DatabaseSync,
+  password: string,
+  now = Date.now()
+): Promise<Session | undefined> {
+  const stored = getAdminPasswordHash(database);
+  if (!stored || !(await verifyPassword(password, stored))) return undefined;
+
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    if (getAdminPasswordHash(database) !== stored) {
+      database.exec('ROLLBACK');
+      return undefined;
+    }
+    const session = createSession(database, now);
+    database.exec('COMMIT');
+    return session;
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 function hashToken(token: string) {
   return createHash('sha256').update(token).digest('base64url');
 }

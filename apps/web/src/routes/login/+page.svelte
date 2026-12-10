@@ -2,6 +2,13 @@
   import type { PageProps } from './$types';
 
   let { form }: PageProps = $props();
+
+  let passwordInput: HTMLInputElement | undefined = $state();
+
+  // Depois de um erro, devolve o foco ao campo para tentar de novo.
+  $effect(() => {
+    if (form?.error) passwordInput?.focus();
+  });
 </script>
 
 <svelte:head>
@@ -28,6 +35,7 @@
           class="field__input"
           type="password"
           name="password"
+          bind:this={passwordInput}
           autocomplete="current-password"
           required
           aria-invalid={form?.error ? 'true' : undefined}

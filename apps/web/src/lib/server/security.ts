@@ -13,12 +13,11 @@ export function isSafeMethod(method: string) {
 
 /**
  * Verificação explícita de CSRF, além da checagem de origem do SvelteKit (que
- * só cobre formulários): toda escrita precisa vir da mesma origem do painel.
+ * só cobre formulários): toda escrita precisa trazer o cabeçalho `Origin` igual
+ * ao do painel. Os navegadores sempre o enviam em requisições POST.
  */
 export function isSameOrigin(request: Request, url: URL) {
-  const origin = request.headers.get('origin');
-  if (origin !== null) return origin === url.origin;
-  return request.headers.get('sec-fetch-site') === 'same-origin';
+  return request.headers.get('origin') === url.origin;
 }
 
 export function setSessionCookie(cookies: Cookies, url: URL, token: string, expiresAt: number) {
