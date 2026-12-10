@@ -89,6 +89,45 @@ describe('migração 003', () => {
     }
   });
 
+  it('não reutiliza ids de serviços removidos antes da migração', () => {
+    const old = databaseAtVersion(2);
+    const insert = old.prepare('INSERT INTO services (id, name, url) VALUES (?, ?, ?)');
+    insert.run(3, 'Jellyfin', 'http://jellyfin.lan/');
+    insert.run(7, 'Grafana', 'http://grafana.lan/');
+    old.prepare('DELETE FROM services WHERE id = 7').run();
+    old.close();
+
+    const database = openDatabase(path);
+    try {
+      expect(createService(database, 1, { name: 'Immich', url: 'http://immich.lan' }).id).toBe(8);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('mantém a sequência quando todos os serviços foram removidos', () => {
+    const old = databaseAtVersion(2);
+    old.prepare('INSERT INTO services (id, name, url) VALUES (5, ?, ?)').run('NAS', 'http://nas.lan/');
+    old.prepare('DELETE FROM services').run();
+    old.close();
+
+    const database = openDatabase(path);
+    try {
+      expect(createService(database, 1, { name: 'Immich', url: 'http://immich.lan' }).id).toBe(6);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('começa os ids em 1 em um banco novo', () => {
+    const database = openDatabase(path);
+    try {
+      expect(createService(database, 1, { name: 'Immich', url: 'http://immich.lan' }).id).toBe(1);
+    } finally {
+      database.close();
+    }
+  });
+
   it('exige um painel existente para o serviço', () => {
     const database = openDatabase(path);
     try {
@@ -122,8 +161,10 @@ describe('validateServiceInput', () => {
     ['http:jellyfin.lan', 'Comece a URL com http:// ou https://'],
     ['ftp://nas.lan', 'Use uma URL http:// ou https://.'],
     ['javascript://alert(1)', 'Use uma URL http:// ou https://.'],
-    ['http://exa mple.lan', 'URL inválida.'],
-    ['http://', 'URL inválida.'],
+    ['http://exa mple.lan', 'URL inválida'],
+    ['http://', 'URL inválida'],
+    ['https:///jellyfin.lan', 'barras a mais'],
+    ['http://\\jellyfin.lan', 'barras a mais'],
     ['http://admin:segredo@nas.lan', 'Não coloque usuário e senha na URL.'],
     [`http://nas.lan/${'a'.repeat(2048)}`, 'no máximo 2048 caracteres']
   ])('recusa a URL %j com mensagem clara', (url, message) => {

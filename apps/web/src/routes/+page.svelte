@@ -2,6 +2,7 @@
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { onMount } from 'svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -15,6 +16,11 @@
   }
 
   const addButton = () => document.getElementById('add-service-button');
+
+  // Depois de entrar de novo, retoma o cadastro interrompido pela sessão expirada.
+  onMount(() => {
+    if (data.admin) addDialog?.restoreDraft();
+  });
 </script>
 
 <svelte:head>
@@ -62,6 +68,7 @@
     heading="Adicionar serviço"
     description="Crie um atalho para um serviço da sua rede local."
     fallbackFocus={addButton}
+    draftKey="qg:draft:add-service"
   />
 {/if}
 

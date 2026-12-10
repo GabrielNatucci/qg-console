@@ -12,9 +12,21 @@
     submitLabel?: string;
     /** Para onde o foco vai ao fechar, se o botão que abriu o modal sumiu da página. */
     fallbackFocus?: () => HTMLElement | null;
+    /**
+     * Chave no `sessionStorage` para guardar o que foi digitado quando a sessão
+     * expira, até o admin entrar de novo (veja `restoreDraft`).
+     */
+    draftKey?: string;
   }
 
-  let { action, heading, description, submitLabel = 'Salvar serviço', fallbackFocus }: Props = $props();
+  let {
+    action,
+    heading,
+    description,
+    submitLabel = 'Salvar serviço',
+    fallbackFocus,
+    draftKey
+  }: Props = $props();
 
   const emptyValues: ServiceFormValues = { name: '', url: '' };
 
@@ -24,15 +36,22 @@
   let errors: ServiceFormErrors = $state({});
   let submitting = $state(false);
   let sessionExpired = $state(false);
+  // Aviso informativo (não é erro), por exemplo ao retomar um rascunho.
+  let notice = $state('');
   let opener: HTMLElement | null = null;
   // Fechamento depois de salvar: o foco volta só depois de a grade atualizar.
   let closingAfterSave = false;
 
   const id = $props.id();
 
-  /** Abre o modal com os valores e erros informados (vazio por padrão). */
-  export async function open(initial: ServiceFormValues = emptyValues, initialErrors: ServiceFormErrors = {}) {
+  /** Abre o modal com os valores, erros e aviso informados (vazio por padrão). */
+  export async function open(
+    initial: ServiceFormValues = emptyValues,
+    initialErrors: ServiceFormErrors = {},
+    initialNotice = ''
+  ) {
     if (!dialog || dialog.open) return;
+    notice = initialNotice;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     values = { ...initial };
     errors = { ...initialErrors };
@@ -41,6 +60,35 @@
     dialog.showModal();
     await tick();
     focusFirstField();
+  }
+
+  function saveDraft() {
+    if (!draftKey) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ values: $state.snapshot(values) }));
+    } catch {
+      // Sem armazenamento disponível (modo privado, bloqueio): o rascunho se perde.
+    }
+  }
+
+  /**
+   * Reabre o modal com o rascunho guardado quando a sessão expirou, se houver.
+   * O rascunho é apagado ao ser lido.
+   */
+  export function restoreDraft() {
+    if (!draftKey) return;
+    let draft: { values?: Partial<ServiceFormValues> } | undefined;
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      sessionStorage.removeItem(draftKey);
+      draft = raw ? JSON.parse(raw) : undefined;
+    } catch {
+      return;
+    }
+    const name = draft?.values?.name;
+    const url = draft?.values?.url;
+    if (typeof name !== 'string' || typeof url !== 'string') return;
+    open({ name, url }, {}, 'Você entrou de novo. Confira os dados e salve o serviço.');
   }
 
   function focusFirstField() {
@@ -72,6 +120,7 @@
   const submit: SubmitFunction = () => {
     submitting = true;
     errors = {};
+    notice = '';
     sessionExpired = false;
     return async ({ result, update }) => {
       submitting = false;
@@ -88,9 +137,10 @@
         errors = data?.errors ?? { form: 'Não foi possível salvar o serviço. Tente de novo.' };
       } else if (result.type === 'error') {
         sessionExpired = result.status === 401;
+        if (sessionExpired) saveDraft();
         errors = {
           form: sessionExpired
-            ? 'Sua sessão expirou. Entre de novo para salvar.'
+            ? 'Sua sessão expirou. Entre de novo para salvar; o que você digitou fica guardado.'
             : 'Não foi possível salvar o serviço. Tente de novo.'
         };
       } else {
@@ -178,6 +228,10 @@
           <p id="{id}-url-hint" class="field__hint">Endereço com http:// ou https://.</p>
         {/if}
       </div>
+
+      {#if notice}
+        <p class="dialog__notice" role="status">{notice}</p>
+      {/if}
 
       {#if errors.form}
         <p class="dialog__error" role="alert" tabindex="-1" data-form-error>
@@ -331,6 +385,14 @@
     color: var(--qg-color-status-offline);
     font-size: var(--qg-text-sm);
     font-weight: var(--qg-weight-bold);
+  }
+
+  .dialog__notice {
+    padding: var(--qg-space-3);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface-selected);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-semibold);
   }
 
   .dialog__error a {

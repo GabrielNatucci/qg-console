@@ -24,6 +24,16 @@ INSERT INTO services_new (id, dashboard_id, position, name, url, monitoring, onl
 SELECT id, 1, row_number() OVER (ORDER BY id) - 1, name, url, monitoring, online, latency_ms, checked_at
 FROM services;
 
+-- Preserva o maior id já emitido (AUTOINCREMENT), mesmo que o serviço com esse
+-- id tenha sido removido, para que ids antigos nunca sejam reutilizados.
+INSERT INTO sqlite_sequence (name, seq)
+SELECT 'services_new', 0
+WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'services_new');
+
+UPDATE sqlite_sequence
+SET seq = max(seq, coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'services'), 0))
+WHERE name = 'services_new';
+
 DROP TABLE services;
 ALTER TABLE services_new RENAME TO services;
 

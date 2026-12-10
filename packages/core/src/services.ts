@@ -51,6 +51,8 @@ export class ServiceValidationError extends Error {
 // Quebras de linha e outros caracteres de controle.
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const HAS_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i;
+// Barras a mais depois do esquema (`http:///host`), que o parser corrigiria em silêncio.
+const EXTRA_SLASHES = /^[a-z][a-z\d+.-]*:\/\/[/\\]/i;
 
 function validateName(raw: unknown): string | { error: string } {
   const name = typeof raw === 'string' ? raw.trim() : '';
@@ -72,6 +74,9 @@ function validateUrl(raw: unknown): string | { error: string } {
   }
   if (!HAS_SCHEME.test(url)) {
     return { error: 'Comece a URL com http:// ou https://, por exemplo http://192.168.1.50:8096.' };
+  }
+  if (EXTRA_SLASHES.test(url)) {
+    return { error: 'URL inválida: há barras a mais depois de http:// ou https://.' };
   }
   let parsed: URL;
   try {
