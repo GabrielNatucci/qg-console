@@ -3,6 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { tick } from 'svelte';
+  import { saveServiceDraft } from '$lib/service-draft';
   import type { EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
 
   interface Props {
@@ -15,14 +16,15 @@
     fallbackFocus?: () => HTMLElement | null;
     /**
      * Mostra o botão Remover no modo de edição. Recebe o serviço e o elemento
-     * que deve receber o foco quando a confirmação fechar.
+     * que deve receber o foco depois da remoção. Para voltar à edição quando a
+     * confirmação for cancelada, chame `resume()`.
      */
     onremove?: (service: EditedService, returnFocusTo: HTMLElement | null) => void;
     /**
-     * Chave no `sessionStorage` para guardar o que foi digitado quando a sessão
-     * expira, até o admin entrar de novo (veja `restoreDraft`).
+     * Guarda o que foi digitado quando a sessão expira, para o painel reabrir o
+     * modal preenchido depois do login (veja `$lib/service-draft`).
      */
-    draftKey?: string;
+    keepDraft?: boolean;
   }
 
   let {
@@ -32,7 +34,7 @@
     submitLabel = 'Salvar serviço',
     fallbackFocus,
     onremove,
-    draftKey
+    keepDraft = false
   }: Props = $props();
 
   const emptyValues: ServiceFormValues = { name: '', url: '' };
@@ -50,6 +52,9 @@
   // Fechamentos em que o foco não volta logo ao botão que abriu o modal: depois de
   // salvar (volta quando a grade atualizar) e ao passar para a confirmação de remoção.
   let skipFocusOnClose = false;
+  // Botão que abriu a edição, guardado enquanto a confirmação de remoção está aberta.
+  let openerBeforeRemove: HTMLElement | null = null;
+  let removeButton: HTMLButtonElement | undefined = $state();
 
   const id = $props.id();
 
@@ -77,39 +82,22 @@
     focusFirstField();
   }
 
-  function saveDraft() {
-    if (!draftKey) return;
-    try {
-      const draft = { values: $state.snapshot(values), service: $state.snapshot(edited) };
-      sessionStorage.setItem(draftKey, JSON.stringify(draft));
-    } catch {
-      // Sem armazenamento disponível (modo privado, bloqueio): o rascunho se perde.
-    }
+  /**
+   * Volta à edição depois de a confirmação de remoção ser cancelada, com o que
+   * já tinha sido digitado e o foco em Remover serviço.
+   */
+  export async function resume() {
+    if (!dialog || dialog.open || !edited) return;
+    opener = openerBeforeRemove;
+    openerBeforeRemove = null;
+    dialog.showModal();
+    await tick();
+    removeButton?.focus();
   }
 
-  /**
-   * Reabre o modal com o rascunho guardado quando a sessão expirou, se houver.
-   * O rascunho é apagado ao ser lido. `isValid` pode descartar um rascunho de
-   * edição cujo serviço não existe mais.
-   */
-  export function restoreDraft(isValid: (service: EditedService | undefined) => boolean = () => true) {
-    if (!draftKey) return;
-    let draft: { values?: Partial<ServiceFormValues>; service?: Partial<EditedService> } | undefined;
-    try {
-      const raw = sessionStorage.getItem(draftKey);
-      sessionStorage.removeItem(draftKey);
-      draft = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      return;
-    }
-    const name = draft?.values?.name;
-    const url = draft?.values?.url;
-    if (typeof name !== 'string' || typeof url !== 'string') return;
-    const raw = draft?.service;
-    const service =
-      raw && typeof raw.id === 'number' && typeof raw.name === 'string' ? { id: raw.id, name: raw.name } : undefined;
-    if (!isValid(service)) return;
-    open({ name, url }, { service, notice: 'Você entrou de novo. Confira os dados e salve o serviço.' });
+  function saveDraft() {
+    if (!keepDraft) return;
+    saveServiceDraft({ values: $state.snapshot(values), service: $state.snapshot(edited) });
   }
 
   function focusFirstField() {
@@ -143,6 +131,7 @@
     if (!edited || !onremove) return;
     const service = edited;
     const returnFocusTo = opener;
+    openerBeforeRemove = opener;
     opener = null;
     skipFocusOnClose = true;
     dialog?.close();
@@ -290,6 +279,7 @@
       <footer class="qg-dialog__footer">
         {#if edited && onremove}
           <button
+            bind:this={removeButton}
             type="button"
             class="qg-button qg-button--danger qg-dialog__footer-start"
             disabled={submitting}

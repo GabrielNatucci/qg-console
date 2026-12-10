@@ -18,15 +18,21 @@
   let sessionExpired = $state(false);
   let submitting = $state(false);
   let returnFocusTo: HTMLElement | null = null;
+  let onCancel: (() => void) | undefined;
   let skipFocusOnClose = false;
 
   const id = $props.id();
 
-  /** Pede confirmação para remover `target`. O foco volta a `focusAfter` ao cancelar. */
-  export async function open(target: EditedService, focusAfter: HTMLElement | null) {
+  /**
+   * Pede confirmação para remover `target`. Ao cancelar, chama `cancelled` (por
+   * exemplo, para voltar à edição) ou, sem ele, devolve o foco a `focusAfter`.
+   * Depois de remover, o foco vai para `focusAfter` ou para `fallbackFocus`.
+   */
+  export async function open(target: EditedService, focusAfter: HTMLElement | null, cancelled?: () => void) {
     if (!dialog || dialog.open) return;
     service = { ...target };
     returnFocusTo = focusAfter;
+    onCancel = cancelled;
     error = '';
     sessionExpired = false;
     submitting = false;
@@ -43,7 +49,10 @@
   }
 
   function onclose() {
+    const cancelled = onCancel;
+    onCancel = undefined;
     if (skipFocusOnClose) skipFocusOnClose = false;
+    else if (cancelled) cancelled();
     else restoreFocus();
   }
 

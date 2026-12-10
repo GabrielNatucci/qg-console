@@ -3,6 +3,7 @@
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { takeServiceDraft } from '$lib/service-draft';
   import { onMount } from 'svelte';
   import type { EditedService, ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
@@ -24,7 +25,7 @@
   }
 
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
-    removeDialog?.open(service, returnFocusTo);
+    removeDialog?.open(service, returnFocusTo, () => editDialog?.resume());
   }
 
   const addButton = () => document.getElementById('add-service-button');
@@ -32,8 +33,14 @@
   // Depois de entrar de novo, retoma o cadastro ou a edição interrompidos pela sessão expirada.
   onMount(() => {
     if (!data.admin) return;
-    addDialog?.restoreDraft();
-    editDialog?.restoreDraft((service) => data.services.some((item) => item.id === service?.id));
+    const draft = takeServiceDraft();
+    if (!draft) return;
+    const notice = 'Você entrou de novo. Confira os dados e salve o serviço.';
+    if (!draft.service) addDialog?.open(draft.values, { notice });
+    // O rascunho de um serviço que foi removido nesse meio-tempo é descartado.
+    else if (data.services.some((item) => item.id === draft.service?.id)) {
+      editDialog?.open(draft.values, { service: draft.service, notice });
+    }
   });
 </script>
 
@@ -82,7 +89,7 @@
     heading="Adicionar serviço"
     description="Crie um atalho para um serviço da sua rede local."
     fallbackFocus={addButton}
-    draftKey="qg:draft:add-service"
+    keepDraft
   />
   <ServiceDialog
     bind:this={editDialog}
@@ -91,7 +98,7 @@
     description="Altere o nome ou o endereço do atalho."
     fallbackFocus={addButton}
     onremove={confirmRemove}
-    draftKey="qg:draft:edit-service"
+    keepDraft
   />
   <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} />
 {/if}
