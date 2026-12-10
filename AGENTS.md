@@ -24,13 +24,20 @@ Se a porta 3000 estiver ocupada (por exemplo, outra worktree), use `QG_PORT=<por
 - `main`: versão estável. Só recebe código vindo de `develop`, e quem faz essa promoção é o dono do projeto.
 - `develop`: branch de integração. Todo PR de feature aponta para ela.
 - Branch de trabalho: criada a partir de `develop` atualizada, com o nome `feat/<issue>-<slug>` (ou `fix/...`, `chore/...`, `docs/...`). Exemplo: `feat/2-painel-mockado`.
+- Toda branch de trabalho nasce **vinculada à issue**. Crie-a com `gh issue develop`, nunca com `git checkout -b` ou `git branch`:
+
+  ```sh
+  gh issue develop <n> --base develop --name feat/<n>-<slug> --checkout
+  ```
+
+  O vínculo aparece em **Development** na issue, e o PR aberto a partir dessa branch fica ligado à issue automaticamente. É isso que permite ao quadro mover a issue sozinho. Se a issue depende de uma branch ainda não mergeada, use essa branch como `--base` (ela precisa existir no GitHub). Confira o vínculo com `gh issue develop --list <n>`.
 - Nunca faça push direto em `develop` ou `main`, nunca faça merge do próprio PR e nunca promova `develop` para `main`. A única exceção é quando o dono pedir isso explicitamente.
 
 ## Fluxo para cada feature
 
 Quando o dono pedir uma feature (ou uma issue):
 
-1. **Começar.** Localize a issue correspondente. Se não houver uma, crie seguindo o formato das existentes (Objetivo, Escopo, Critérios de aceite, Fora do escopo). Mova a issue para **In Progress** no quadro e crie a branch a partir de `develop`.
+1. **Começar.** Localize a issue correspondente. Se não houver uma, crie seguindo o formato das existentes (Objetivo, Escopo, Critérios de aceite, Fora do escopo). Mova a issue para **In Progress** no quadro e crie a branch vinculada à issue com `gh issue develop` (veja [Branches](#branches)).
 2. **Implementar.** Atenda a todos os critérios de aceite da issue. Escreva ou ajuste os testes, atualize o `scripts/smoke.mjs` e o README quando o comportamento mudar. Antes de seguir, rode `npm run check`, `npm run build`, os testes (`npm test`, quando existir) e a stack do Compose com o smoke.
 3. **Revisar com outro modelo.** Quando estiver confiante na implementação, delegue a revisão com `delegate_task` para o provider `codex`, modelo `gpt-6.2-sol`, `reasoningEffort: "high"`. Na instrução para o revisor:
    - informe a issue, a branch e o diff (`git diff develop...HEAD`);
@@ -48,7 +55,7 @@ Se o dono pedir mudanças no PR, faça os ajustes na mesma branch e volte para o
 
 ## Quadro de issues
 
-As issues ficam no projeto **QG Console** (`https://github.com/users/GabrielNatucci/projects/4`). O quadro precisa refletir o estado real a todo momento. Atualize o status sempre que uma issue mudar de etapa, sem esperar pedido.
+As issues ficam no projeto **QG Console** (`https://github.com/users/GabrielNatucci/projects/4`). O quadro precisa refletir o estado real a todo momento. Com as branches vinculadas às issues, as automações do projeto movem parte dos status sozinhas; confira o quadro a cada mudança de etapa e corrija o status que não tiver se movido, sem esperar pedido.
 
 | Status | Quando |
 | --- | --- |
