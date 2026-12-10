@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrations, openDatabase } from './index.js';
 import {
   createService,
+  deleteService,
   displayHost,
   getDefaultDashboard,
   getService,
   listServices,
   MAX_SERVICE_NAME_LENGTH,
   ServiceValidationError,
+  updateService,
   validateServiceInput
 } from './services.js';
 
@@ -244,6 +246,70 @@ describe('createService', () => {
       expect(listServices(database, 1)).toEqual([]);
     } finally {
       database.close();
+    }
+  });
+});
+
+describe('updateService', () => {
+  it('altera nome e URL, mantém a posição e persiste ao reabrir', () => {
+    const database = openDatabase(path);
+    createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan:8096' });
+    const grafana = createService(database, 1, { name: 'Grafana', url: 'http://grafana.lan:3000' });
+    const updated = updateService(database, grafana.id, { name: ' Grafana 2 ', url: 'HTTPS://grafana.lan' });
+    expect(updated).toEqual({ ...grafana, name: 'Grafana 2', url: 'https://grafana.lan/' });
+    database.close();
+
+    const reopened = openDatabase(path);
+    try {
+      expect(listServices(reopened, 1).map(({ name, position }) => [name, position])).toEqual([
+        ['Jellyfin', 0],
+        ['Grafana 2', 1]
+      ]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it('devolve undefined para serviço inexistente', () => {
+    const database = openDatabase(path);
+    try {
+      expect(updateService(database, 42, { name: 'Fantasma', url: 'http://fantasma.lan' })).toBeUndefined();
+      expect(listServices(database, 1)).toEqual([]);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('recusa dados inválidos sem alterar o serviço', () => {
+    const database = openDatabase(path);
+    try {
+      const service = createService(database, 1, { name: 'NAS', url: 'http://nas.lan' });
+      expect(() => updateService(database, service.id, { name: 'NAS', url: 'ftp://nas.lan' })).toThrow(
+        ServiceValidationError
+      );
+      expect(getService(database, service.id)).toEqual(service);
+    } finally {
+      database.close();
+    }
+  });
+});
+
+describe('deleteService', () => {
+  it('remove só o serviço escolhido e persiste ao reabrir', () => {
+    const database = openDatabase(path);
+    const jellyfin = createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan' });
+    createService(database, 1, { name: 'Grafana', url: 'http://grafana.lan' });
+    expect(deleteService(database, jellyfin.id)).toBe(true);
+    expect(deleteService(database, jellyfin.id)).toBe(false);
+    database.close();
+
+    const reopened = openDatabase(path);
+    try {
+      expect(listServices(reopened, 1).map((service) => service.name)).toEqual(['Grafana']);
+      // Um serviço novo vai para o fim, depois dos que sobraram.
+      expect(createService(reopened, 1, { name: 'Immich', url: 'http://immich.lan' }).position).toBe(2);
+    } finally {
+      reopened.close();
     }
   });
 });

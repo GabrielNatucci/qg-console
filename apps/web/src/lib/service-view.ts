@@ -30,3 +30,9 @@ export interface ServiceFormErrors {
   url?: string;
   form?: string;
 }
+
+/** Serviço escolhido para editar ou remover. */
+export interface EditedService {
+  id: number;
+  name: string;
+}

@@ -66,6 +66,8 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo. Enquanto o worker não faz checagens, os cartões mostram o status **Pendente**.
 
+Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
+
 ## Desenvolvimento com Docker
 
 ```sh

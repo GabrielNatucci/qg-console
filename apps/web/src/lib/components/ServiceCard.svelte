@@ -3,9 +3,11 @@
 
   interface Props {
     service: ServiceView;
+    /** Mostra o botão de edição (só para o admin). */
+    onedit?: (service: ServiceView) => void;
   }
 
-  let { service }: Props = $props();
+  let { service, onedit }: Props = $props();
 
   const tints = ['lavender', 'sky', 'mint'] as const;
 
@@ -26,6 +28,20 @@
       <span class="visually-hidden">Status:</span>
       {statusLabel}
     </p>
+    {#if onedit}
+      <button
+        type="button"
+        class="card__edit"
+        aria-label="Editar {service.name}"
+        title="Editar serviço"
+        aria-haspopup="dialog"
+        onclick={() => onedit(service)}
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
+        </svg>
+      </button>
+    {/if}
   </div>
 
   <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer">
@@ -134,6 +150,37 @@
   .status--pending .status__dot {
     border: 1.5px solid currentColor;
     background: none;
+  }
+
+  /* Fica acima do link que cobre o cartão inteiro. */
+  .card__edit {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface);
+    color: var(--qg-color-text-muted);
+    cursor: pointer;
+  }
+
+  .card__edit:hover {
+    border-color: var(--qg-color-accent);
+    color: var(--qg-color-accent);
+  }
+
+  .card__edit svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
   }
 
   .card__link {

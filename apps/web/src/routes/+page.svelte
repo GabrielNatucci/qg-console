@@ -1,13 +1,17 @@
 <script lang="ts">
+  import RemoveServiceDialog from '$lib/components/RemoveServiceDialog.svelte';
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import { onMount } from 'svelte';
+  import type { EditedService, ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
   let addDialog: ServiceDialog | undefined = $state();
+  let editDialog: ServiceDialog | undefined = $state();
+  let removeDialog: RemoveServiceDialog | undefined = $state();
 
   const dashboardName = $derived(data.dashboard.name);
 
@@ -15,11 +19,21 @@
     addDialog?.open();
   }
 
+  function openEditDialog(service: ServiceView) {
+    editDialog?.open({ name: service.name, url: service.url }, { service: { id: service.id, name: service.name } });
+  }
+
+  function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
+    removeDialog?.open(service, returnFocusTo);
+  }
+
   const addButton = () => document.getElementById('add-service-button');
 
-  // Depois de entrar de novo, retoma o cadastro interrompido pela sessão expirada.
+  // Depois de entrar de novo, retoma o cadastro ou a edição interrompidos pela sessão expirada.
   onMount(() => {
-    if (data.admin) addDialog?.restoreDraft();
+    if (!data.admin) return;
+    addDialog?.restoreDraft();
+    editDialog?.restoreDraft((service) => data.services.some((item) => item.id === service?.id));
   });
 </script>
 
@@ -40,7 +54,7 @@
     {#if data.services.length > 0}
       <ul class="services" role="list">
         {#each data.services as service (service.id)}
-          <li><ServiceCard {service} /></li>
+          <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
         {/each}
       </ul>
     {:else}
@@ -70,6 +84,16 @@
     fallbackFocus={addButton}
     draftKey="qg:draft:add-service"
   />
+  <ServiceDialog
+    bind:this={editDialog}
+    action="?/updateService"
+    heading="Editar serviço"
+    description="Altere o nome ou o endereço do atalho."
+    fallbackFocus={addButton}
+    onremove={confirmRemove}
+    draftKey="qg:draft:edit-service"
+  />
+  <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} />
 {/if}
 
 <style>

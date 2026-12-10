@@ -131,6 +131,33 @@ if (adminPassword) {
   assert.equal(card.url, 'http://smoke.invalid:8080/painel', 'link do serviço cadastrado');
   assert.equal(card.host, 'smoke.invalid:8080/painel', 'host do serviço cadastrado');
   assert.equal(afterCreate.at(-1), card, 'serviço novo entra no fim da grade');
+  assert.match(
+    await (await fetch(origin, { headers: { cookie } })).text(),
+    new RegExp(`aria-label="Editar ${serviceName}"`),
+    'admin vê o botão de editar no cartão'
+  );
+  assert.doesNotMatch(await (await fetch(origin)).text(), /class="card__edit/, 'visitante não vê o botão de editar');
+
+  // Edição: o id vem do resultado do cadastro.
+  // `data` vem no formato do devalue: um vetor em que a raiz aponta para os valores por índice.
+  const flat = JSON.parse(created.result.data);
+  const id = String(flat[flat[0].saved]);
+  assert.match(id, /^[1-9]\d*$/, 'cadastro devolve o id do serviço');
+  const invalidEdit = await action('/?/updateService', cookie, { id, name: serviceName, url: 'ftp://smoke.invalid' });
+  assert.equal(invalidEdit.result.status, 400, 'edição com URL ftp:// é recusada');
+
+  const editedName = `${serviceName} editado`;
+  const edited = await action('/?/updateService', cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/' });
+  assert.equal(edited.result.type, 'success', 'edição de serviço válida');
+  const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
+  assert.ok(afterEdit, 'cartão mostra o nome editado');
+  assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
+
+  // Remoção: o cartão sai da grade.
+  const removed = await action('/?/deleteService', cookie, { id });
+  assert.equal(removed.result.type, 'success', 'remoção de serviço');
+  const afterRemove = parseCards(await (await fetch(origin)).text());
+  assert.ok(!afterRemove.some((item) => item.name === editedName), 'cartão removido sai da grade');
 
   const logoutResponse = await post('/logout', { cookie });
   assert.equal(logoutResponse.status, 303, 'logout redireciona');
@@ -138,6 +165,11 @@ if (adminPassword) {
   const afterLogout = await (await fetch(origin, { headers: { cookie } })).text();
   assert.ok(!hasEditActions(afterLogout), 'após logout as ações de edição somem');
   assert.equal((await post('/?/addService', { cookie })).status, 401, 'sessão encerrada não escreve');
+  assert.equal(
+    (await post('/?/deleteService', { cookie, body: new URLSearchParams({ id: '1' }) })).status,
+    401,
+    'sessão encerrada não remove'
+  );
 } else {
   console.log('QG_ADMIN_PASSWORD não definida: login completo não testado.');
 }
