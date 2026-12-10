@@ -57,6 +57,15 @@ docker compose exec web node packages/core/dist/cli/reset-admin-password.js
 
 **Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
 
+## Serviços
+
+Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, use o botão **＋** (Adicionar serviço) na barra superior ou, com o painel vazio, o botão do estado vazio:
+
+- **Nome do serviço:** até 60 caracteres;
+- **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
+
+O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Enquanto o worker não faz checagens, os cartões mostram o status **Pendente**.
+
 ## Desenvolvimento com Docker
 
 ```sh
@@ -81,7 +90,7 @@ npm test
 
 O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. O worker e o web importam o `@qg/core` compilado, então rode `npm run build -w @qg/core` antes de testá-los isoladamente. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
 
-O smoke test valida a stack do Compose de pé, incluindo os cartões e os status do painel:
+O smoke test valida a stack do Compose de pé, incluindo os cartões, o login e o cadastro de serviços (defina `QG_ADMIN_PASSWORD` com a senha do admin para testar a parte que exige login):
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml up --build --wait
@@ -105,13 +114,13 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões de edição da barra superior só aparecem para o admin e continuam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
+A página inicial exibe o painel **Homelab** no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel** e **Configurações** só aparecem para o admin e continuam desabilitados até as issues que os implementam. Monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login e cadastra um serviço de teste. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |

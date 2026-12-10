@@ -2,8 +2,12 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import TopBar from './TopBar.svelte';
 
-function renderBar(admin: boolean) {
-  return render(TopBar, { props: { dashboardName: 'Homelab', admin } }).body;
+function renderBar(admin: boolean, onAddService?: () => void) {
+  return render(TopBar, { props: { dashboardName: 'Homelab', admin, onAddService } }).body;
+}
+
+function addButton(html: string) {
+  return html.match(/<button[^>]*aria-label="Adicionar serviço"[^>]*>/)?.[0];
 }
 
 const editLabels = ['Editar painel', 'Adicionar serviço', 'Configurações'];
@@ -23,5 +27,13 @@ describe('TopBar', () => {
     expect(html).toContain('Novo painel');
     expect(html).toMatch(/<form[^>]*method="POST"[^>]*action="\/logout"/);
     expect(html).not.toContain('href="/login"');
+  });
+
+  it('habilita Adicionar serviço quando o painel trata o clique', () => {
+    expect(addButton(renderBar(true))).toContain('disabled');
+    const button = addButton(renderBar(true, () => {}));
+    expect(button).toBeDefined();
+    expect(button).not.toContain('disabled');
+    expect(button).toContain('aria-haspopup="dialog"');
   });
 });
