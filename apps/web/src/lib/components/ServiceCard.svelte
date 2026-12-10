@@ -14,7 +14,7 @@
   <div class="card__header">
     <span class="card__icon card__icon--{service.iconTint}" aria-hidden="true">{service.icon}</span>
     <div class="card__title">
-      <h2 id="service-{service.id}" class="card__name">{service.name}</h2>
+      <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
       <p class="card__group">{service.group}</p>
     </div>
     <p class="status status--{service.status}">
@@ -56,7 +56,7 @@
     display: flex;
     align-items: center;
     gap: 0.5625rem;
-    padding-bottom: 0.4375rem;
+    padding-bottom: 0.375rem;
     border-bottom: 1px solid var(--qg-color-border);
   }
 
@@ -133,7 +133,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--qg-space-2);
-    padding-top: 0.5rem;
+    padding-top: 0.375rem;
     color: var(--qg-color-text-muted);
     text-decoration: none;
   }

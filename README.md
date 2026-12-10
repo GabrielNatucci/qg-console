@@ -67,7 +67,7 @@ compose.build.yaml      Sobrescrita para compilar a partir do código local
 
 A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões da barra superior ficam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
 
-As cores, a tipografia, os espaçamentos e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam apenas esses tokens, então um novo tema só precisa redefinir os valores em outro seletor `[data-theme]`.
+As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## CI/CD e imagens
 
