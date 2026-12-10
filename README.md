@@ -4,23 +4,22 @@ Painel self-hosted para organizar, acessar e acompanhar os serviços da sua rede
 
 ## Stack escolhida
 
-**SvelteKit + TypeScript + SQLite + Redis, com workers em Node.js.**
+**SvelteKit + TypeScript + SQLite, com um worker em Node.js.**
 
 | Tecnologia | Por que escolhemos |
 | --- | --- |
 | **SvelteKit** | Queremos rotas por arquivos e layouts aninhados para organizar painéis, configurações e administração. A interface e os endpoints ficam no mesmo projeto, que pode rodar em Node.js no homelab. |
-| **TypeScript** | Permite compartilhar tipos entre a aplicação e os workers, incluindo dados de serviços, configurações de painéis e resultados de checagens. |
+| **TypeScript** | Permite compartilhar tipos entre a aplicação e o worker, incluindo dados de serviços, configurações de painéis e resultados de checagens. |
 | **SQLite** | Mantém a instalação inicial simples. Painéis, serviços, preferências e o último resultado das checagens ficam em um arquivo persistente, com migrações desde o início. |
-| **Redis** | Mantém a fila compartilhada de checagens agendadas e permite comunicar mudanças de status entre o worker e a aplicação. |
-| **Node.js para os workers** | Um processo separado executa checagens HTTP com timeout e concorrência limitada. Ele pode continuar trabalhando com o painel fechado e compartilhar código TypeScript com a aplicação. |
+| **Node.js para o worker** | Um processo separado agenda e executa checagens HTTP com timeout e concorrência limitada. Ele pode continuar trabalhando com o painel fechado e compartilhar código TypeScript com a aplicação. |
 
 ## Como o monitoramento deve funcionar
 
-1. Um agendamento recorrente coloca na fila as checagens dos serviços com monitoramento ativo.
-2. O worker consulta os serviços, grava no SQLite o resultado, a latência e o horário da última checagem e pode publicar mudanças de status via Redis.
+1. Um loop no worker busca periodicamente no SQLite os serviços com monitoramento ativo.
+2. O worker consulta os serviços com concorrência limitada e grava no SQLite o resultado, a latência e o horário da última checagem.
 3. Ao abrir um painel, o SvelteKit renderiza a grade com os últimos resultados salvos enquanto as checagens continuam em segundo plano. Se um resultado ficar antigo, o painel pode mostrar **Desatualizado**.
 
-A arquitetura inicial prevê uma aplicação SvelteKit, um worker Node.js e um serviço Redis no mesmo Docker Compose, com um volume persistente para o SQLite. O primeiro marco é cadastrar e organizar serviços, salvar as preferências do painel e exibir status real sem atrasar a abertura da grade.
+A arquitetura inicial prevê uma aplicação SvelteKit e um worker Node.js no mesmo Docker Compose, compartilhando um volume persistente para o SQLite. O primeiro marco é cadastrar e organizar serviços, salvar as preferências do painel e exibir status real sem atrasar a abertura da grade.
 
 ## Instalação com Docker Compose
 
@@ -31,7 +30,7 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR) e a imagem oficial do Redis. Os volumes `sqlite` e `redis` dão persistência ao banco e à fila.
+Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR). O volume `sqlite` dá persistência ao banco.
 
 Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada.
 
@@ -54,7 +53,7 @@ npm run build
 ```text
 apps/
   web/                  Aplicação SvelteKit e rotas HTTP
-  worker/               Processo Node.js com conexão ao Redis
+  worker/               Processo Node.js para as checagens
 packages/
   core/
     src/                Acesso ao SQLite e código compartilhado

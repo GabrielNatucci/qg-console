@@ -21,28 +21,11 @@ services:
     image: ${QG_IMAGE_PREFIX:-ghcr.io/gabrielnatucci/qg-console}-worker:${QG_IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
-    environment:
-      REDIS_URL: redis://redis:6379
     volumes:
       - sqlite:/data
     depends_on:
       web:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  redis:
-    image: redis:8-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
-    volumes:
-      - redis:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
 
 volumes:
   sqlite:
-  redis:
