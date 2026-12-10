@@ -1,0 +1,64 @@
+/*
+ * Tokens semânticos do tema. Os componentes usam apenas estas variáveis,
+ * então um novo tema só precisa redefinir os valores em outro seletor
+ * [data-theme='...'].
+ */
+
+:root,
+[data-theme='estacao'] {
+  color-scheme: light;
+
+  /* Cores */
+  --qg-color-canvas: #e9eff5;
+  --qg-color-surface: #f9fbfe;
+  --qg-color-surface-selected: #dfeafe;
+  --qg-color-border: #c6d4e1;
+  --qg-color-text: #15263c;
+  --qg-color-text-muted: #4d6178;
+  --qg-color-accent: #1555b7;
+  --qg-color-on-accent: #ffffff;
+  --qg-color-status-online: #16664e;
+  --qg-color-status-offline: #9a3e27;
+  --qg-color-icon-lavender: #e7e3f6;
+  --qg-color-icon-sky: #dcebf7;
+  --qg-color-icon-mint: #ddeee7;
+  --qg-color-focus: #1555b7;
+
+  /* Tipografia */
+  --qg-font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Roboto, Arial,
+    sans-serif;
+  --qg-font-mono: Consolas, ui-monospace, 'SFMono-Regular', Menlo, 'Liberation Mono', monospace;
+  --qg-weight-regular: 400;
+  --qg-weight-medium: 500;
+  --qg-weight-semibold: 600;
+  --qg-weight-bold: 700;
+  --qg-weight-heavy: 800;
+  --qg-text-xs: 0.75rem; /* 12px */
+  --qg-text-sm: 0.875rem; /* 14px */
+  --qg-text-md: 0.9375rem; /* 15px */
+  --qg-text-base: 1rem; /* 16px */
+  --qg-text-icon: 1.375rem; /* 22px */
+  --qg-text-brand: 1.4375rem; /* 23px */
+  --qg-text-display: clamp(2.5rem, 1.6rem + 3.6vw, 3.4375rem); /* até 55px */
+
+  /* Espaçamentos */
+  --qg-space-1: 0.25rem;
+  --qg-space-2: 0.5rem;
+  --qg-space-3: 0.75rem;
+  --qg-space-4: 1rem;
+  --qg-space-5: 1.25rem;
+  --qg-space-6: 1.5rem;
+  --qg-page-gutter: clamp(1rem, 5vw, 4.5rem); /* 16px no celular, 72px no desktop */
+  --qg-page-max-width: 90rem; /* 1440px */
+  --qg-topbar-height: 4.375rem; /* 70px */
+  --qg-grid-column-gap: 1.125rem; /* 18px */
+  --qg-grid-row-gap: 0.5rem; /* 8px */
+  --qg-card-min-width: 20rem; /* 320px */
+  --qg-card-padding: 0.8125rem; /* 13px */
+
+  /* Raios */
+  --qg-radius-sm: 7px;
+  --qg-radius-md: 8px;
+  --qg-radius-icon: 9px;
+  --qg-radius-lg: 10px;
+}

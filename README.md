@@ -58,18 +58,20 @@ packages/
   core/
     src/                Acesso ao SQLite e código compartilhado
     migrations/         Migrações SQL versionadas
-scripts/                Teste da página inicial
+scripts/                Smoke test da página inicial
 .github/workflows/      Validação e publicação das imagens
 Dockerfile              Estágios de build e imagens web e worker
 compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe uma mensagem de boas-vindas. Cadastro de serviços, monitoramento, preferências e widgets ficam para as próximas etapas.
+A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões da barra superior ficam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
+
+As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O teste confirma que a página de boas-vindas responde. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |

@@ -1,0 +1,167 @@
+<script lang="ts">
+  import type { Service } from '$lib/mock-services';
+
+  interface Props {
+    service: Service;
+  }
+
+  let { service }: Props = $props();
+
+  const statusLabel = $derived(service.status === 'online' ? 'Online' : 'Offline');
+</script>
+
+<article class="card" aria-labelledby="service-{service.id}">
+  <div class="card__header">
+    <span class="card__icon card__icon--{service.iconTint}" aria-hidden="true">{service.icon}</span>
+    <div class="card__title">
+      <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
+      <p class="card__group">{service.group}</p>
+    </div>
+    <p class="status status--{service.status}">
+      <span class="status__dot" aria-hidden="true"></span>
+      <span class="visually-hidden">Status:</span>
+      {statusLabel}
+    </p>
+  </div>
+
+  <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer">
+    <span class="card__host">{service.host}</span>
+    <span class="card__arrow" aria-hidden="true">↗</span>
+    <span class="visually-hidden">(abrir {service.name} em nova aba)</span>
+  </a>
+</article>
+
+<style>
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--qg-card-padding);
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-lg);
+    background: var(--qg-color-surface);
+  }
+
+  .card:hover {
+    border-color: var(--qg-color-accent);
+  }
+
+  .card:has(.card__link:focus-visible) {
+    outline: 2px solid var(--qg-color-focus);
+    outline-offset: 2px;
+  }
+
+  .card__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5625rem;
+    padding-bottom: 0.375rem;
+    border-bottom: 1px solid var(--qg-color-border);
+  }
+
+  .card__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: var(--qg-radius-icon);
+    color: var(--qg-color-accent);
+    font-size: var(--qg-text-icon);
+    font-weight: var(--qg-weight-bold);
+    line-height: 1;
+  }
+
+  .card__icon--lavender {
+    background: var(--qg-color-icon-lavender);
+  }
+
+  .card__icon--sky {
+    background: var(--qg-color-icon-sky);
+  }
+
+  .card__icon--mint {
+    background: var(--qg-color-icon-mint);
+  }
+
+  .card__title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card__name {
+    font-size: var(--qg-text-base);
+    font-weight: var(--qg-weight-bold);
+    line-height: 1.3;
+  }
+
+  .card__group {
+    color: var(--qg-color-text-muted);
+    font-size: var(--qg-text-xs);
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-top: 0.1875rem;
+    font-size: var(--qg-text-xs);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .status--online {
+    color: var(--qg-color-status-online);
+  }
+
+  .status--offline {
+    color: var(--qg-color-status-offline);
+  }
+
+  .status__dot {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .card__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--qg-space-2);
+    padding-top: 0.375rem;
+    color: var(--qg-color-text-muted);
+    text-decoration: none;
+  }
+
+  /* Todo o cartão abre o serviço. */
+  .card__link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  .card__link:focus-visible {
+    outline: none;
+  }
+
+  .card__host {
+    min-width: 0;
+    font-family: var(--qg-font-mono);
+    font-size: var(--qg-text-xs);
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .card__arrow {
+    flex-shrink: 0;
+    color: var(--qg-color-accent);
+    font-size: var(--qg-text-base);
+    font-weight: var(--qg-weight-bold);
+    line-height: 1;
+  }
+</style>
