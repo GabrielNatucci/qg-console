@@ -1,9 +1,11 @@
 <script lang="ts">
   interface Props {
     dashboardName: string;
+    /** Há uma sessão de admin: mostra as ações de edição e o botão Sair. */
+    admin: boolean;
   }
 
-  let { dashboardName }: Props = $props();
+  let { dashboardName, admin }: Props = $props();
 
   const comingSoon = 'Disponível em breve';
 </script>
@@ -23,39 +25,52 @@
         {dashboardName}
         <span class="dashboard-current__caret" aria-hidden="true">▾</span>
       </span>
-      <button type="button" class="new-dashboard" disabled title={comingSoon}>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M5 0v10M0 5h10" />
-        </svg>
-        Novo painel
-      </button>
+      {#if admin}
+        <button type="button" class="new-dashboard" disabled title={comingSoon}>
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M5 0v10M0 5h10" />
+          </svg>
+          Novo painel
+        </button>
+      {/if}
     </nav>
 
     <div class="actions">
-      <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Editar painel">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="icon-button icon-button--primary"
-        disabled
-        title={comingSoon}
-        aria-label="Adicionar serviço"
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-          <path d="M7 1v12M1 7h12" />
-        </svg>
-      </button>
-      <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Configurações">
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-          <path
-            d="M7 0h4l.8 2.8 1.3.8 2.9-.7 2 3.2-2.1 2.2v1.4l2.1 2.2-2 3.2-2.9-.7-1.3.8L11 18H7l-.8-2.8-1.3-.8-2.9.7-2-3.2 2.1-2.2V8.3L0 6.1l2-3.2 2.9.7 1.3-.8Z"
-          />
-          <circle cx="9" cy="9" r="3" />
-        </svg>
-      </button>
+      {#if admin}
+        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Editar painel">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-button icon-button--primary"
+          disabled
+          title={comingSoon}
+          aria-label="Adicionar serviço"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M7 1v12M1 7h12" />
+          </svg>
+        </button>
+        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Configurações">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path
+              d="M7 0h4l.8 2.8 1.3.8 2.9-.7 2 3.2-2.1 2.2v1.4l2.1 2.2-2 3.2-2.9-.7-1.3.8L11 18H7l-.8-2.8-1.3-.8-2.9.7-2-3.2 2.1-2.2V8.3L0 6.1l2-3.2 2.9.7 1.3-.8Z"
+            />
+            <circle cx="9" cy="9" r="3" />
+          </svg>
+        </button>
+        <form method="POST" action="/logout">
+          <button type="submit" class="icon-button icon-button--active" title="Sair" aria-label="Sair">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M7 1H2v16h5M12 5l4 4-4 4M16 9H6" />
+            </svg>
+          </button>
+        </form>
+      {:else}
+        <a class="login-link" href="/login">Entrar</a>
+      {/if}
     </div>
   </div>
 </header>
@@ -177,6 +192,34 @@
     overflow: visible;
   }
 
+  .icon-button--active {
+    cursor: pointer;
+  }
+
+  .icon-button--active:hover {
+    border-color: var(--qg-color-accent);
+    color: var(--qg-color-accent);
+  }
+
+  .login-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0 var(--qg-space-4);
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface);
+    color: var(--qg-color-text);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-bold);
+    text-decoration: none;
+  }
+
+  .login-link:hover {
+    border-color: var(--qg-color-accent);
+    color: var(--qg-color-accent);
+  }
+
   button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
@@ -197,6 +240,17 @@
       order: 1;
       flex-basis: 100%;
       flex-wrap: wrap;
+    }
+
+    .actions {
+      gap: var(--qg-space-2);
+    }
+  }
+
+  /* Em telas muito estreitas, só o símbolo da marca cabe ao lado das ações. */
+  @media (max-width: 22.5rem) {
+    .brand__name {
+      display: none;
     }
   }
 </style>

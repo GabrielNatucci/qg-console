@@ -57,4 +57,69 @@ expected.forEach((service, index) => {
   assert.ok(text(link[3]).startsWith(service.host), `${label}: host`);
 });
 
+// Acesso de administrador.
+const editLabels = ['Editar painel', 'Adicionar serviço', 'Configurações'];
+const hasEditActions = (page) => editLabels.every((label) => page.includes(`aria-label="${label}"`));
+
+assert.ok(!editLabels.some((label) => html.includes(`aria-label="${label}"`)), 'visitante não vê ações de edição');
+assert.match(html, /<a[^>]*href="\/login"[^>]*>Entrar<\/a>/, 'visitante vê o link Entrar');
+
+const loginPage = await fetch(new URL('/login', origin));
+assert.equal(loginPage.status, 200, 'GET /login deve responder 200');
+assert.match(await loginPage.text(), /type="password"/, 'formulário de login');
+
+function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {}) {
+  return fetch(new URL(path, origin), {
+    method: 'POST',
+    redirect: 'manual',
+    // Como o envio de um formulário pelo navegador; sem isso o SvelteKit responde em JSON.
+    headers: {
+      accept: 'text/html',
+      'content-type': 'application/x-www-form-urlencoded',
+      origin: new URL(origin).origin,
+      ...(cookie ? { cookie } : {}),
+      ...headers
+    },
+    body
+  });
+}
+
+const anonymousWrite = await post('/?/addService', { body: new URLSearchParams({ name: 'x' }) });
+assert.equal(anonymousWrite.status, 401, 'escrita sem sessão é recusada');
+
+const crossSiteWrite = await post('/login', { headers: { origin: 'http://evil.example' } });
+assert.equal(crossSiteWrite.status, 403, 'escrita de outra origem é recusada');
+
+const adminPassword = process.env.QG_ADMIN_PASSWORD;
+if (adminPassword) {
+  const loginResponse = await post('/login', { body: new URLSearchParams({ password: adminPassword }) });
+  assert.equal(loginResponse.status, 303, 'login com a senha certa redireciona');
+  const sessionCookie = loginResponse.headers.getSetCookie().find((c) => c.startsWith('qg_session='));
+  assert.ok(sessionCookie, 'login grava o cookie de sessão');
+  assert.match(sessionCookie, /HttpOnly/i, 'cookie HttpOnly');
+  assert.match(sessionCookie, /SameSite=Lax/i, 'cookie SameSite=Lax');
+  const cookie = sessionCookie.split(';')[0];
+
+  const adminPage = await (await fetch(origin, { headers: { cookie } })).text();
+  assert.ok(hasEditActions(adminPage), 'admin vê as ações de edição');
+
+  const logoutResponse = await post('/logout', { cookie });
+  assert.equal(logoutResponse.status, 303, 'logout redireciona');
+
+  const afterLogout = await (await fetch(origin, { headers: { cookie } })).text();
+  assert.ok(!hasEditActions(afterLogout), 'após logout as ações de edição somem');
+  assert.equal((await post('/?/addService', { cookie })).status, 401, 'sessão encerrada não escreve');
+} else {
+  console.log('QG_ADMIN_PASSWORD não definida: login completo não testado.');
+}
+
+// Depois do login certo (que zera o limite de tentativas). Sem a senha, execuções
+// seguidas podem esbarrar no bloqueio de 15 minutos, que também é uma recusa válida.
+const wrongPassword = await post('/login', { body: new URLSearchParams({ password: 'senha-errada-smoke' }) });
+assert.ok(
+  adminPassword ? wrongPassword.status === 400 : [400, 429].includes(wrongPassword.status),
+  `senha errada é recusada (status ${wrongPassword.status})`
+);
+assert.equal(wrongPassword.headers.getSetCookie().length, 0, 'senha errada não cria sessão');
+
 console.log(`smoke ok: ${origin}`);

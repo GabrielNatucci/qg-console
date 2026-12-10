@@ -7,6 +7,7 @@ services:
     init: true
     environment:
       ORIGIN: ${QG_ORIGIN:-http://localhost:3000}
+      QG_ADMIN_PASSWORD: ${QG_ADMIN_PASSWORD:-}
     ports:
       - "${QG_BIND_ADDRESS:-127.0.0.1}:${QG_PORT:-3000}:3000"
     volumes:
