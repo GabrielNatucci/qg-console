@@ -2,6 +2,9 @@
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import { mockServices } from '$lib/mock-services';
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
 
   const dashboardName = 'Homelab';
 </script>
@@ -10,7 +13,7 @@
   <title>{dashboardName} · QG Console</title>
 </svelte:head>
 
-<TopBar {dashboardName} />
+<TopBar {dashboardName} admin={data.admin} />
 
 <main class="page">
   <header class="page__header">

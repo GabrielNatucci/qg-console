@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const migrations = ['001_services.sql'];
+export * from './auth.js';
+
+export const migrations = ['001_services.sql', '002_admin_sessions.sql'];
 
 let database: DatabaseSync | undefined;
 

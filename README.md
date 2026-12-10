@@ -34,6 +34,29 @@ Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do
 
 Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada.
 
+## Acesso de administrador
+
+Qualquer pessoa que abre o painel pode ver os serviços. Toda alteração exige uma sessão de admin: entre pelo botão **Entrar**, no canto superior direito, ou em `/login`. Com a sessão aberta, aparecem os botões de edição e o botão **Sair**.
+
+**Senha inicial.** O admin é criado na primeira vez que o container `web` sobe:
+
+- se `QG_ADMIN_PASSWORD` estiver definida no `.env` (mínimo de 8 caracteres), essa é a senha;
+- se não estiver, o container gera uma senha aleatória e a mostra uma única vez nos logs:
+
+  ```sh
+  docker compose logs web | grep "Senha inicial"
+  ```
+
+A senha fica no SQLite apenas como hash (scrypt). Depois que o admin existe, `QG_ADMIN_PASSWORD` é ignorada e pode ser removida do `.env`.
+
+**Esqueci a senha.** Gere uma nova senha. O comando também encerra todas as sessões abertas:
+
+```sh
+docker compose exec web node packages/core/dist/cli/reset-admin-password.js
+```
+
+**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
+
 ## Desenvolvimento com Docker
 
 ```sh
@@ -82,7 +105,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões da barra superior ficam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
+A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões de edição da barra superior só aparecem para o admin e continuam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
