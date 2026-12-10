@@ -27,10 +27,11 @@ Se a porta 3000 estiver ocupada (por exemplo, outra worktree), use `QG_PORT=<por
 - Toda branch de trabalho nasce **vinculada à issue**. Crie-a com `gh issue develop`, nunca com `git checkout -b` ou `git branch`:
 
   ```sh
-  gh issue develop <n> --base develop --name feat/<n>-<slug> --checkout
+  # Exemplo para a issue 4; troque o número e o slug.
+  gh issue develop 4 --base develop --name feat/4-login-admin --checkout
   ```
 
-  O vínculo aparece em **Development** na issue, e o PR aberto a partir dessa branch fica ligado à issue automaticamente. É isso que permite ao quadro mover a issue sozinho. Se a issue depende de uma branch ainda não mergeada, use essa branch como `--base` (ela precisa existir no GitHub). Confira o vínculo com `gh issue develop --list <n>`.
+  O vínculo aparece em **Development** na issue, e o PR aberto a partir dessa branch fica ligado à issue automaticamente. É isso que permite ao quadro mover a issue sozinho. Se a issue depende de uma branch ainda não mergeada, use essa branch como `--base` (ela precisa existir no GitHub). Confira o vínculo com `gh issue develop --list 4` (com o número da issue).
 - Nunca faça push direto em `develop` ou `main`, nunca faça merge do próprio PR e nunca promova `develop` para `main`. A única exceção é quando o dono pedir isso explicitamente.
 
 ## Fluxo para cada feature
