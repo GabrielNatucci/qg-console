@@ -1,0 +1,12 @@
+services:
+  web:
+    image: qg-console-web:local
+    build:
+      context: .
+      target: web
+
+  worker:
+    image: qg-console-worker:local
+    build:
+      context: .
+      target: worker

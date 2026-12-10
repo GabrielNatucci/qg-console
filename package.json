@@ -1,0 +1,14 @@
+{
+  "name": "qg-console",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "build": "npm run build -w @qg/core && npm run build -w @qg/worker && npm run build -w @qg/web",
+    "check": "npm run build -w @qg/core && npm run check -w @qg/worker && npm run check -w @qg/web"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3"
+  }
+}
