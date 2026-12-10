@@ -105,7 +105,26 @@
     opener = null;
   }
 
+  // O admin clicou em Entrar: o rascunho precisa sobreviver até a volta ao painel.
+  let leavingForLogin = false;
+
+  function goToLogin() {
+    saveDraft();
+    leavingForLogin = true;
+  }
+
+  function clearDraft() {
+    if (!draftKey) return;
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      // Sem armazenamento disponível: não há rascunho.
+    }
+  }
+
   function onclose() {
+    // Fechar (cancelar ou salvar) encerra o formulário: o rascunho guardado não vale mais.
+    if (!leavingForLogin) clearDraft();
     if (!closingAfterSave) restoreFocus();
   }
 
@@ -242,7 +261,7 @@
             {errors.form}
             {#if sessionExpired}
               <!-- Guarda também o que foi alterado depois do aviso. -->
-              <a href="/login" onclick={saveDraft}>Entrar</a>
+              <a href="/login" onclick={goToLogin}>Entrar</a>
             {/if}
           </span>
         </p>

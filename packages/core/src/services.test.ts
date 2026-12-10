@@ -166,6 +166,8 @@ describe('validateServiceInput', () => {
     ['https:///jellyfin.lan', 'barras a mais'],
     ['http://\\jellyfin.lan', 'use / em vez de \\'],
     ['https://jellyfin.lan\\painel', 'use / em vez de \\'],
+    ['http://jelly\tfin.lan/painel', 'tabulações'],
+    ['http://jellyfin.lan/\npainel', 'quebras de linha'],
     ['http://admin:segredo@nas.lan', 'Não coloque usuário e senha na URL.'],
     [`http://nas.lan/${'a'.repeat(2048)}`, 'no máximo 2048 caracteres']
   ])('recusa a URL %j com mensagem clara', (url, message) => {

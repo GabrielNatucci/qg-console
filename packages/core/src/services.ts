@@ -75,6 +75,9 @@ function validateUrl(raw: unknown): string | { error: string } {
   if (!HAS_SCHEME.test(url)) {
     return { error: 'Comece a URL com http:// ou https://, por exemplo http://192.168.1.50:8096.' };
   }
+  if (CONTROL_CHARACTERS.test(url)) {
+    return { error: 'A URL não pode ter tabulações, quebras de linha nem caracteres de controle.' };
+  }
   if (url.includes('\\')) {
     return { error: 'URL inválida: use / em vez de \\ no endereço.' };
   }
