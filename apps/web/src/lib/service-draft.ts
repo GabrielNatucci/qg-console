@@ -37,3 +37,12 @@ export function takeServiceDraft(): ServiceDraft | undefined {
   }
   return { values: { name, url } };
 }
+
+/** Apaga o rascunho guardado, se houver. */
+export function clearServiceDraft() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // Sem armazenamento disponível: não há rascunho.
+  }
+}

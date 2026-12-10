@@ -3,7 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { tick } from 'svelte';
-  import { saveServiceDraft } from '$lib/service-draft';
+  import { clearServiceDraft, saveServiceDraft } from '$lib/service-draft';
   import type { EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
 
   interface Props {
@@ -112,7 +112,18 @@
     opener = null;
   }
 
+  // O admin clicou em Entrar: o rascunho precisa sobreviver até a volta ao painel.
+  let leavingForLogin = false;
+
+  function goToLogin() {
+    saveDraft();
+    leavingForLogin = true;
+  }
+
   function onclose() {
+    // Fechar (cancelar, salvar ou passar para a remoção) encerra o formulário:
+    // um rascunho guardado por este modal não vale mais.
+    if (keepDraft && !leavingForLogin) clearServiceDraft();
     if (skipFocusOnClose) skipFocusOnClose = false;
     else restoreFocus();
   }
@@ -265,7 +276,7 @@
             {errors.form}
             {#if sessionExpired}
               <!-- Guarda também o que foi alterado depois do aviso. -->
-              <a href="/login" onclick={saveDraft}>Entrar</a>
+              <a href="/login" onclick={goToLogin}>Entrar</a>
             {/if}
           </span>
         </p>

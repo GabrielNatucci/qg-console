@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveServiceDraft, takeServiceDraft } from './service-draft';
+import { clearServiceDraft, saveServiceDraft, takeServiceDraft } from './service-draft';
 
 beforeEach(() => {
   const store = new Map<string, string>();
@@ -28,6 +28,12 @@ describe('rascunho de serviço', () => {
       values: { name: 'Editado', url: 'http://x.lan' },
       service: { id: 3, name: 'X' }
     });
+    expect(takeServiceDraft()).toBeUndefined();
+  });
+
+  it('apaga o rascunho', () => {
+    saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan' } });
+    clearServiceDraft();
     expect(takeServiceDraft()).toBeUndefined();
   });
 
