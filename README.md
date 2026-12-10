@@ -31,9 +31,9 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR) e a imagem oficial do Redis. O volume `sqlite` guarda os serviços e os últimos resultados. O volume `redis` guarda a fila.
+Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR) e a imagem oficial do Redis. Os volumes `sqlite` e `redis` dão persistência ao banco e à fila.
 
-Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada. A versão inicial não tem autenticação. Restrinja o acesso a pessoas de confiança, pois quem pode cadastrar um serviço pode solicitar checagens na rede acessível ao worker.
+Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada.
 
 ## Desenvolvimento com Docker
 
@@ -54,23 +54,23 @@ npm run build
 ```text
 apps/
   web/                  Aplicação SvelteKit e rotas HTTP
-  worker/               Agendamento e checagens HTTP com BullMQ
+  worker/               Processo Node.js com conexão ao Redis
 packages/
   core/
     src/                Acesso ao SQLite e código compartilhado
     migrations/         Migrações SQL versionadas
-scripts/                Teste de integração do painel com o worker
+scripts/                Teste da página inicial
 .github/workflows/      Validação e publicação das imagens
 Dockerfile              Estágios de build e imagens web e worker
 compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A base já permite cadastrar serviços, escolher se serão monitorados e ver o resultado da última checagem. O worker agenda checagens a cada minuto, com até quatro jobs simultâneos e timeout de cinco segundos por requisição. Preferências, painéis personalizáveis e widgets ficam para as próximas etapas.
+A página inicial exibe uma mensagem de boas-vindas. Cadastro de serviços, monitoramento, preferências e widgets ficam para as próximas etapas.
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O teste cadastra um serviço pelo painel e confirma que o worker persistiu a checagem. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O teste confirma que a página de boas-vindas responde. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |
