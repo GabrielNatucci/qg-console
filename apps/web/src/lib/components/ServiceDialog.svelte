@@ -52,7 +52,9 @@
   ) {
     if (!dialog || dialog.open) return;
     notice = initialNotice;
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Sem um controle focado (por exemplo, ao retomar um rascunho), o foco vai para `fallbackFocus`.
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
     values = { ...initial };
     errors = { ...initialErrors };
     submitting = false;
@@ -236,10 +238,13 @@
       {#if errors.form}
         <p class="dialog__error" role="alert" tabindex="-1" data-form-error>
           <span class="field__error-mark" aria-hidden="true">!</span>
-          {errors.form}
-          {#if sessionExpired}
-            <a href="/login">Entrar</a>
-          {/if}
+          <span>
+            {errors.form}
+            {#if sessionExpired}
+              <!-- Guarda também o que foi alterado depois do aviso. -->
+              <a href="/login" onclick={saveDraft}>Entrar</a>
+            {/if}
+          </span>
         </p>
       {/if}
 
