@@ -108,10 +108,12 @@
       {#if error}
         <p class="qg-dialog__error qg-dialog__error--spaced" role="alert" tabindex="-1" data-form-error>
           <span class="qg-field__error-mark" aria-hidden="true">!</span>
-          {error}
-          {#if sessionExpired}
-            <a href="/login">Entrar</a>
-          {/if}
+          <span>
+            {error}
+            {#if sessionExpired}
+              <a href="/login">Entrar</a>
+            {/if}
+          </span>
         </p>
       {/if}
 
