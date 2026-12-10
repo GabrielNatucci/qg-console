@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -63,11 +63,12 @@ describe('openDatabase', () => {
 
     expect(() => openDatabase(path)).toThrow('Versão do banco incompatível');
 
-    // O banco continua intacto e liberado para outras conexões.
+    // O banco continua intacto e a conexão recusada não segura o bloqueio de escrita.
     const check = new DatabaseSync(path);
     try {
       expect(userVersion(check)).toBe(migrations.length + 1);
       expect(tables(check)).toEqual([]);
+      expect(() => check.exec('BEGIN IMMEDIATE; ROLLBACK;')).not.toThrow();
     } finally {
       check.close();
     }
@@ -79,6 +80,7 @@ describe('getDatabase', () => {
     process.env.DATABASE_PATH = join(directory, 'env.sqlite');
     const database = getDatabase();
     expect(getDatabase()).toBe(database);
-    expect(database.location()).toBe(process.env.DATABASE_PATH);
+    // Compara caminhos canônicos: o diretório temporário pode passar por um link simbólico.
+    expect(realpathSync(database.location()!)).toBe(realpathSync(process.env.DATABASE_PATH));
   });
 });

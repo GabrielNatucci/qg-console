@@ -23,7 +23,7 @@ describe('ServiceCard', () => {
     const html = renderCard(base);
     expect(html).toMatch(/<h3[^>]*>Jellyfin<\/h3>/);
     expect(html).toContain('>Mídia</p>');
-    expect(html).toContain('jellyfin.lan:8096');
+    expect(html).toMatch(/<span class="card__host[^"]*">jellyfin\.lan:8096<\/span>/);
     expect(html).toMatch(/href="http:\/\/jellyfin\.lan:8096"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
   });
 

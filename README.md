@@ -56,7 +56,7 @@ Os testes unitários usam [Vitest](https://vitest.dev/) e rodam com Node.js 24, 
 npm test
 ```
 
-O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
+O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. O worker e o web importam o `@qg/core` compilado, então rode `npm run build -w @qg/core` antes de testá-los isoladamente. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
 
 O smoke test valida a stack do Compose de pé, incluindo os cartões e os status do painel:
 
