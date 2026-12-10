@@ -48,6 +48,23 @@ npm run check
 npm run build
 ```
 
+## Testes
+
+Os testes unitários usam [Vitest](https://vitest.dev/) e rodam com Node.js 24, sem Docker:
+
+```sh
+npm test
+```
+
+O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
+
+O smoke test valida a stack do Compose de pé, incluindo os cartões e os status do painel:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up --build --wait
+node scripts/smoke.mjs
+```
+
 ## Estrutura
 
 ```text
@@ -58,7 +75,7 @@ packages/
   core/
     src/                Acesso ao SQLite e código compartilhado
     migrations/         Migrações SQL versionadas
-scripts/                Smoke test da página inicial
+scripts/                Smoke test da stack do Compose
 .github/workflows/      Validação e publicação das imagens
 Dockerfile              Estágios de build e imagens web e worker
 compose.yaml            Instalação por imagens publicadas
@@ -71,7 +88,7 @@ As cores, a tipografia, os espaçamentos principais e os raios do tema ficam com
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |

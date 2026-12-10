@@ -1,13 +1,6 @@
-import { getDatabase } from '@qg/core';
+import { startWorker } from './worker.js';
 
-getDatabase();
+const worker = startWorker();
 
-// Mantém o processo ativo até o loop de checagens ser implementado.
-const timer = setInterval(() => {}, 30_000);
-
-function shutdown() {
-  clearInterval(timer);
-}
-
-process.once('SIGTERM', shutdown);
-process.once('SIGINT', shutdown);
+process.once('SIGTERM', () => worker.stop());
+process.once('SIGINT', () => worker.stop());
