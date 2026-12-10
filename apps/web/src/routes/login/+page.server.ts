@@ -20,6 +20,8 @@ export const actions: Actions = {
 
     const password = (await request.formData()).get('password');
     if (typeof password !== 'string' || password === '') {
+      // Sem senha não houve conferência: a tentativa não conta.
+      loginLimiter.undoFailure(client);
       return fail(400, { error: 'Informe a senha.' });
     }
 

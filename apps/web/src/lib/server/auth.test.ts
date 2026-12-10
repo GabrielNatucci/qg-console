@@ -134,9 +134,12 @@ describe('login', () => {
     expect(cookies.jar.has(SESSION_COOKIE)).toBe(false);
   });
 
-  it('sem senha pede a senha', async () => {
-    const { result } = await login('');
-    expect(result).toMatchObject({ status: 400, data: { error: 'Informe a senha.' } });
+  it('sem senha pede a senha, sem gastar tentativas', async () => {
+    for (let attempt = 0; attempt < MAX_FAILED_LOGINS + 2; attempt += 1) {
+      const { result } = await login('');
+      expect(result).toMatchObject({ status: 400, data: { error: 'Informe a senha.' } });
+    }
+    expect(isRedirect((await login(PASSWORD)).thrown)).toBe(true);
   });
 
   it('bloqueia depois de muitas tentativas erradas, mesmo com a senha certa', async () => {

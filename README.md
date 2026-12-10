@@ -55,7 +55,7 @@ A senha fica no SQLite apenas como hash (scrypt). Depois que o admin existe, `QG
 docker compose exec web node packages/core/dist/cli/reset-admin-password.js
 ```
 
-**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas, o mesmo cliente fica bloqueado por 15 minutos.
+**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
 
 ## Desenvolvimento com Docker
 

@@ -25,4 +25,30 @@ describe('LoginLimiter', () => {
     limiter.registerFailure('c', 2_000);
     expect(limiter.size).toBe(1);
   });
+
+  it('bloqueia pela janela inteira a partir da última falha', () => {
+    const limiter = new LoginLimiter(3, 1_000);
+    limiter.registerFailure('a', 0);
+    limiter.registerFailure('a', 100);
+    limiter.registerFailure('a', 900);
+    expect(limiter.isBlocked('a', 1_850)).toBe(true);
+    expect(limiter.isBlocked('a', 1_900)).toBe(false);
+  });
+
+  it('recomeça a contagem quando as falhas ficam espaçadas', () => {
+    const limiter = new LoginLimiter(2, 1_000);
+    limiter.registerFailure('a', 0);
+    limiter.registerFailure('a', 1_500);
+    expect(limiter.isBlocked('a', 1_600)).toBe(false);
+  });
+
+  it('desfaz uma tentativa que não conferiu senha', () => {
+    const limiter = new LoginLimiter(2, 1_000);
+    limiter.registerFailure('a', 0);
+    limiter.registerFailure('a', 10);
+    limiter.undoFailure('a');
+    expect(limiter.isBlocked('a', 20)).toBe(false);
+    limiter.undoFailure('a');
+    expect(limiter.size).toBe(0);
+  });
 });
