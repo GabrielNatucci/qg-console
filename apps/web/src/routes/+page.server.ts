@@ -3,12 +3,11 @@ import {
   deleteService,
   getDatabase,
   getDefaultDashboard,
-  listServices,
   updateService,
   validateServiceInput
 } from '@qg/core';
 import { error, fail } from '@sveltejs/kit';
-import { formId, formText, toServiceView } from '$lib/server/services';
+import { formId, loadDashboard, serviceFormValues } from '$lib/server/services';
 import type { Actions, PageServerLoad } from './$types';
 
 function defaultDashboard() {
@@ -17,13 +16,7 @@ function defaultDashboard() {
   return dashboard;
 }
 
-export const load: PageServerLoad = () => {
-  const dashboard = defaultDashboard();
-  return {
-    dashboard,
-    services: listServices(getDatabase(), dashboard.id).map(toServiceView)
-  };
-};
+export const load: PageServerLoad = () => loadDashboard();
 
 export const actions: Actions = {
   addService: async ({ request, locals }) => {
@@ -31,7 +24,7 @@ export const actions: Actions = {
     if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para cadastrar serviços.' } });
 
     const data = await request.formData();
-    const values = { name: formText(data, 'name'), url: formText(data, 'url') };
+    const values = serviceFormValues(data);
     const result = validateServiceInput(values);
     if (!result.ok) return fail(400, { values, errors: result.errors });
 
@@ -44,7 +37,7 @@ export const actions: Actions = {
 
     const data = await request.formData();
     const id = formId(data);
-    const values = { name: formText(data, 'name'), url: formText(data, 'url') };
+    const values = serviceFormValues(data);
     if (id === undefined) return fail(400, { values, errors: { form: 'Serviço inválido.' } });
 
     const result = validateServiceInput(values);

@@ -28,10 +28,16 @@ function parseCards(page) {
     assert.ok(name, `${label}: nome`);
 
     // O status precisa estar em texto, não só na cor.
-    const status = card.match(/<p class="status status--(online|offline|pending)[^"]*">([\s\S]*?)<\/p>/);
+    const status = card.match(/<p class="status status--(online|offline|pending|disabled|stale)[^"]*"[^>]*>([\s\S]*?)<\/p>/);
     assert.ok(status, `${label}: status`);
-    const labels = { online: 'Online', offline: 'Offline', pending: 'Pendente' };
-    assert.equal(text(status[2]), `Status: ${labels[status[1]]}`, `${label}: texto do status`);
+    const labels = { online: 'Online', offline: 'Offline', pending: 'Pendente', disabled: 'Desativado', stale: 'Desatualizado' };
+    const statusText = text(status[2]);
+    const expectedText = `Status: ${labels[status[1]]}`;
+    // Online pode vir com a latência: "Status: Online · 12 ms".
+    assert.ok(
+      statusText === expectedText || (status[1] === 'online' && new RegExp(`^${expectedText} · \\d+ ms$`).test(statusText)),
+      `${label}: texto do status (${statusText})`
+    );
 
     const link = card.match(/<a class="card__link[^"]*" href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/);
     assert.ok(link, `${label}: link`);
@@ -40,7 +46,7 @@ function parseCards(page) {
     const host = card.match(/<span class="card__host[^"]*">([\s\S]*?)<\/span>/);
     assert.ok(host, `${label}: host`);
 
-    return { name: text(name[1]), status: status[1], url: link[1], host: text(host[1]) };
+    return { name: text(name[1]), status: status[1], statusText, url: link[1], host: text(host[1]) };
   });
 }
 
@@ -152,6 +158,50 @@ if (adminPassword) {
   const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
   assert.ok(afterEdit, 'cartão mostra o nome editado');
   assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
+
+  // Status ao vivo: o worker checa em segundo plano e o endpoint de polling reflete o resultado.
+  const live = [
+    // O web responde na rede interna do Compose.
+    { name: `${serviceName} web`, url: 'http://web:3000/healthz', expected: 'online' },
+    { name: `${serviceName} recusado`, url: 'http://127.0.0.1:9/', expected: 'offline' },
+    { name: `${serviceName} metadados`, url: 'http://169.254.169.254/latest/meta-data/', expected: 'offline' },
+    { name: `${serviceName} desligado`, url: 'http://web:3000/healthz', expected: 'disabled', monitoring: false }
+  ];
+  const liveIds = [];
+  for (const item of live) {
+    const fields = { name: item.name, url: item.url, options: '1' };
+    if (item.monitoring !== false) fields.monitoring = 'on';
+    const saved = await action('/?/addService', cookie, fields);
+    assert.equal(saved.result.type, 'success', `cadastro de ${item.name}`);
+    const savedFlat = JSON.parse(saved.result.data);
+    liveIds.push(String(savedFlat[savedFlat[0].saved]));
+  }
+
+  const deadline = Date.now() + 30_000;
+  let statuses;
+  for (;;) {
+    const response = await fetch(new URL('/api/services', origin));
+    assert.equal(response.status, 200, 'GET /api/services');
+    const { services } = await response.json();
+    statuses = Object.fromEntries(services.map((service) => [service.name, service]));
+    if (live.every((item) => statuses[item.name]?.status === item.expected)) break;
+    if (Date.now() > deadline) {
+      assert.fail(`status ao vivo: ${JSON.stringify(live.map((item) => [item.name, statuses[item.name]?.status]))}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  assert.ok(statuses[`${serviceName} web`].latencyMs >= 0, 'serviço online informa a latência');
+
+  const liveCards = parseCards(await (await fetch(origin)).text());
+  const webCard = liveCards.find((item) => item.name === `${serviceName} web`);
+  assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
+  assert.equal(
+    liveCards.find((item) => item.name === `${serviceName} desligado`).statusText,
+    'Status: Desativado',
+    'cartão sem monitoramento mostra Desativado'
+  );
+
+  for (const liveId of liveIds) await action('/?/deleteService', cookie, { id: liveId });
 
   // Remoção: o cartão sai da grade.
   const removed = await action('/?/deleteService', cookie, { id });

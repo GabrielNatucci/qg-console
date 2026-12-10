@@ -20,7 +20,7 @@ export function saveServiceDraft(draft: ServiceDraft) {
 
 /** Lê e apaga o rascunho guardado, se houver um válido. */
 export function takeServiceDraft(): ServiceDraft | undefined {
-  let draft: { values?: Partial<ServiceFormValues>; service?: Partial<EditedService> } | null;
+  let draft: { values?: Partial<Record<keyof ServiceFormValues, unknown>>; service?: Partial<EditedService> } | null;
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
@@ -31,11 +31,19 @@ export function takeServiceDraft(): ServiceDraft | undefined {
   const name = draft?.values?.name;
   const url = draft?.values?.url;
   if (typeof name !== 'string' || typeof url !== 'string') return undefined;
+  const monitoring = draft?.values?.monitoring;
+  const ignoreTlsErrors = draft?.values?.ignoreTlsErrors;
+  const values: ServiceFormValues = {
+    name,
+    url,
+    monitoring: typeof monitoring === 'boolean' ? monitoring : true,
+    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false
+  };
   const service = draft?.service;
   if (service && typeof service.id === 'number' && typeof service.name === 'string') {
-    return { values: { name, url }, service: { id: service.id, name: service.name } };
+    return { values, service: { id: service.id, name: service.name } };
   }
-  return { values: { name, url } };
+  return { values };
 }
 
 /** Apaga o rascunho guardado, se houver. */

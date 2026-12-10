@@ -10,6 +10,13 @@
 
   let { data }: PageProps = $props();
 
+  /** Intervalo do polling de status. */
+  const POLL_MS = 10_000;
+
+  // Começa com os dados da página e é trocado pelo polling; volta aos dados da
+  // página sempre que eles mudam (por exemplo, depois de salvar um serviço).
+  let services: ServiceView[] = $derived(data.services);
+
   let addDialog: ServiceDialog | undefined = $state();
   let editDialog: ServiceDialog | undefined = $state();
   let removeDialog: RemoveServiceDialog | undefined = $state();
@@ -21,7 +28,10 @@
   }
 
   function openEditDialog(service: ServiceView) {
-    editDialog?.open({ name: service.name, url: service.url }, { service: { id: service.id, name: service.name } });
+    editDialog?.open(
+      { name: service.name, url: service.url, monitoring: service.monitoring, ignoreTlsErrors: service.ignoreTlsErrors },
+      { service: { id: service.id, name: service.name } }
+    );
   }
 
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
@@ -33,6 +43,34 @@
   }
 
   const addButton = () => document.getElementById('add-service-button');
+
+  // Atualiza os status sem recarregar a página, só com a aba visível. Se uma
+  // requisição falhar, a grade mantém o último estado e tenta de novo no próximo ciclo.
+  onMount(() => {
+    let inFlight = false;
+    async function refresh() {
+      if (inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      const base = data.services;
+      try {
+        const response = await fetch('/api/services', { cache: 'no-store' });
+        if (!response.ok) return;
+        const body = (await response.json()) as { services: ServiceView[] };
+        // Descarta a resposta se a página recarregou os dados enquanto ela vinha.
+        if (data.services === base) services = body.services;
+      } catch {
+        // Sem conexão com o painel: tenta de novo no próximo ciclo.
+      } finally {
+        inFlight = false;
+      }
+    }
+    const timer = setInterval(refresh, POLL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  });
 
   // Depois de entrar de novo, retoma o cadastro ou a edição interrompidos pela sessão expirada.
   onMount(() => {
@@ -62,9 +100,9 @@
 
   <section aria-labelledby="services-heading">
     <h2 id="services-heading" class="visually-hidden">Serviços</h2>
-    {#if data.services.length > 0}
+    {#if services.length > 0}
       <ul class="services" role="list">
-        {#each data.services as service (service.id)}
+        {#each services as service (service.id)}
           <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
         {/each}
       </ul>

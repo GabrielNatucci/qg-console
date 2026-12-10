@@ -22,6 +22,10 @@ services:
     image: ${QG_IMAGE_PREFIX:-ghcr.io/gabrielnatucci/qg-console}-worker:${QG_IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
+    environment:
+      QG_CHECK_INTERVAL: ${QG_CHECK_INTERVAL:-30}
+      QG_CHECK_TIMEOUT: ${QG_CHECK_TIMEOUT:-10}
+      QG_CHECK_CONCURRENCY: ${QG_CHECK_CONCURRENCY:-5}
     volumes:
       - sqlite:/data
     depends_on:

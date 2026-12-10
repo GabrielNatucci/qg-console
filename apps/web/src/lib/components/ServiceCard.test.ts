@@ -8,7 +8,11 @@ const base: ServiceView = {
   name: 'Jellyfin',
   status: 'online',
   host: 'jellyfin.lan:8096',
-  url: 'http://jellyfin.lan:8096/'
+  url: 'http://jellyfin.lan:8096/',
+  latencyMs: null,
+  checkedAt: null,
+  monitoring: true,
+  ignoreTlsErrors: false
 };
 
 function renderCard(service: ServiceView, onedit?: (service: ServiceView) => void) {
@@ -32,11 +36,23 @@ describe('ServiceCard', () => {
   it.each([
     ['online', 'Online'],
     ['offline', 'Offline'],
-    ['pending', 'Pendente']
+    ['pending', 'Pendente'],
+    ['disabled', 'Desativado'],
+    ['stale', 'Desatualizado']
   ] as const)('escreve o status %s em texto, não só na cor', (status, label) => {
     const html = renderCard({ ...base, status });
     expect(html).toContain(`status--${status}`);
     expect(text(html)).toContain(`Status: ${label}`);
+  });
+
+  it('mostra a latência junto do status online', () => {
+    const html = renderCard({ ...base, status: 'online', latencyMs: 12, checkedAt: 1_000 });
+    expect(text(html)).toContain('Status: Online · 12 ms');
+    expect(html).toMatch(/class="status status--online[^"]*" title="Respondeu na última verificação\."/);
+  });
+
+  it('explica o status desatualizado na dica', () => {
+    expect(renderCard({ ...base, status: 'stale', checkedAt: 1_000 })).toContain('O worker pode estar parado.');
   });
 
   it('escapa o nome digitado pelo admin', () => {
