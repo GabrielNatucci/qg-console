@@ -23,7 +23,8 @@ export function toServiceView(service: Service, now: number, staleAfter: number)
     url: service.url,
     host: displayHost(service.url),
     status,
-    latencyMs: status === 'online' ? service.latencyMs : null,
+    // Só resultados recentes mostram latência (offline com resposta 5xx também tem).
+    latencyMs: status === 'online' || status === 'offline' ? service.latencyMs : null,
     checkedAt: service.checkedAt,
     monitoring: service.monitoring,
     ignoreTlsErrors: service.ignoreTlsErrors

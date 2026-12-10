@@ -55,7 +55,10 @@ describe('checkService', () => {
       res.statusCode = status;
       res.end();
     });
-    expect(await check(url)).toMatchObject({ online, statusCode: status });
+    const result = await check(url);
+    expect(result).toMatchObject({ online, statusCode: status });
+    // Houve resposta HTTP: a latência é medida também quando offline.
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
   it('fica offline com conexão recusada', async () => {

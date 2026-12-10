@@ -106,13 +106,13 @@ describe('status ao vivo', () => {
     );
     createService(database, 1, { name: 'Desligado', url: 'http://desligado.lan', monitoring: false });
     recordCheck(database, { id: ids[0], generation: 0, online: true, latencyMs: 9, checkedAt: now - 1_000 });
-    recordCheck(database, { id: ids[1], generation: 0, online: false, latencyMs: null, checkedAt: now - 1_000 });
+    recordCheck(database, { id: ids[1], generation: 0, online: false, latencyMs: 85, checkedAt: now - 1_000 });
     // Mais velho que 3 intervalos + timeout (16 s).
     recordCheck(database, { id: ids[2], generation: 0, online: true, latencyMs: 9, checkedAt: now - 17_000 });
 
     expect(loadPage().services.map(({ name, status, latencyMs }) => [name, status, latencyMs])).toEqual([
       ['Online', 'online', 9],
-      ['Offline', 'offline', null],
+      ['Offline', 'offline', 85],
       ['Antigo', 'stale', null],
       ['Novo', 'pending', null],
       ['Desligado', 'disabled', null]

@@ -33,9 +33,10 @@ function parseCards(page) {
     const labels = { online: 'Online', offline: 'Offline', pending: 'Pendente', disabled: 'Desativado', stale: 'Desatualizado' };
     const statusText = text(status[2]);
     const expectedText = `Status: ${labels[status[1]]}`;
-    // Online pode vir com a latência: "Status: Online · 12 ms".
+    // Online e offline (com resposta 5xx) podem vir com a latência: "Status: Online · 12 ms".
+    const withLatency = ['online', 'offline'].includes(status[1]) && new RegExp(`^${expectedText} · \\d+ ms$`).test(statusText);
     assert.ok(
-      statusText === expectedText || (status[1] === 'online' && new RegExp(`^${expectedText} · \\d+ ms$`).test(statusText)),
+      statusText === expectedText || withLatency,
       `${label}: texto do status (${statusText})`
     );
 

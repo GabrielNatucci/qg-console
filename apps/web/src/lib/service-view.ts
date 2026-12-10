@@ -29,7 +29,7 @@ export interface ServiceView {
   /** Endereço curto exibido no cartão. */
   host: string;
   status: ServiceStatus;
-  /** Latência da última checagem online, em milissegundos. */
+  /** Latência da última checagem com resposta HTTP, em milissegundos. */
   latencyMs: number | null;
   /** Horário da última checagem, em milissegundos desde a época Unix. */
   checkedAt: number | null;

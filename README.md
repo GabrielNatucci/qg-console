@@ -75,7 +75,7 @@ O worker checa em segundo plano os serviços com **Verificar disponibilidade** l
 | Status | Quando |
 | --- | --- |
 | **Online · 12 ms** | O serviço respondeu com HTTP abaixo de 500 (inclusive 401 e 404), com a latência até a resposta |
-| **Offline** | Erro de conexão, timeout, HTTP 5xx, certificado inválido ou endereço bloqueado |
+| **Offline** | Erro de conexão, timeout, HTTP 5xx (com a latência da resposta), certificado inválido ou endereço bloqueado |
 | **Pendente** | Ainda não houve checagem (serviço novo ou com URL alterada) |
 | **Desativado** | A verificação de disponibilidade está desligada |
 | **Desatualizado** | A última checagem tem mais de 3 intervalos mais o timeout (100 s no padrão); o worker pode estar parado |
@@ -95,7 +95,7 @@ O worker checa em segundo plano os serviços com **Verificar disponibilidade** l
 - endereços de metadados de nuvem (`169.254.169.254`, `fd00:ec2::254` e outros, inclusive escritos como IPv4 embutido em IPv6) são bloqueados. A regra vale para o IP efetivamente usado em cada conexão, inclusive depois de redirecionamentos e de nomes que resolvem para esses endereços;
 - loopback e rede local continuam permitidos.
 
-Editar a URL, ligar ou desligar o monitoramento ou mudar a opção de certificado apaga o último resultado (o cartão volta a **Pendente**), e respostas de checagens que ainda estavam em andamento são descartadas.
+Editar a URL, ligar o monitoramento ou mudar a opção de certificado apaga o último resultado e o cartão fica **Pendente** até a próxima checagem; desligar o monitoramento deixa o cartão **Desativado**. Nos dois casos, respostas de checagens que ainda estavam em andamento são descartadas.
 
 **Serviços no próprio host do Docker.** Dentro do container, `localhost` é o próprio worker. Para checar serviços publicados só no `localhost` do host, rode o worker com a rede do host, num `compose.override.yaml`:
 

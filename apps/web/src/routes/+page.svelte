@@ -53,7 +53,11 @@
       inFlight = true;
       const base = data.services;
       try {
-        const response = await fetch('/api/services', { cache: 'no-store' });
+        // Prazo menor que o ciclo: uma requisição presa não congela o polling.
+        const response = await fetch('/api/services', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(POLL_MS - 1_000)
+        });
         if (!response.ok) return;
         const body = (await response.json()) as { services: ServiceView[] };
         // Descarta a resposta se a página recarregou os dados enquanto ela vinha.

@@ -17,7 +17,7 @@ export interface CheckOptions {
 
 export interface CheckResult {
   online: boolean;
-  /** Tempo até a resposta final, em milissegundos; `null` quando offline. */
+  /** Tempo até a resposta final, em milissegundos; `null` quando não houve resposta HTTP. */
   latencyMs: number | null;
   /** Status HTTP da resposta final, quando houve resposta. */
   statusCode?: number;
@@ -121,7 +121,8 @@ export async function checkService(
 
       const latencyMs = Math.max(0, Math.round(performance.now() - started));
       if (response.statusCode >= 500 || response.statusCode < 100) {
-        return offline(`HTTP ${response.statusCode}`, response.statusCode);
+        // O servidor respondeu (com erro): a latência da resposta vale.
+        return { ...offline(`HTTP ${response.statusCode}`, response.statusCode), latencyMs };
       }
       return { online: true, latencyMs, statusCode: response.statusCode };
     }

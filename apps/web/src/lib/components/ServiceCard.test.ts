@@ -51,6 +51,12 @@ describe('ServiceCard', () => {
     expect(html).toMatch(/class="status status--online[^"]*" title="Respondeu na última verificação\."/);
   });
 
+  it('mostra a latência de um offline com resposta HTTP', () => {
+    expect(text(renderCard({ ...base, status: 'offline', latencyMs: 85, checkedAt: 1_000 }))).toContain(
+      'Status: Offline · 85 ms'
+    );
+  });
+
   it('explica o status desatualizado na dica', () => {
     expect(renderCard({ ...base, status: 'stale', checkedAt: 1_000 })).toContain('O worker pode estar parado.');
   });
