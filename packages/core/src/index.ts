@@ -2,13 +2,12 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const migrations = ['001_services.sql'];
+export const migrations = ['001_services.sql'];
+
 let database: DatabaseSync | undefined;
 
-export function getDatabase() {
-  if (database) return database;
-
-  const path = process.env.DATABASE_PATH ?? 'data/qg-console.sqlite';
+/** Abre o banco em `path`, aplicando as migrações pendentes. */
+export function openDatabase(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const connection = new DatabaseSync(path);
   try {
@@ -25,6 +24,17 @@ export function getDatabase() {
     connection.close();
     throw error;
   }
-  database = connection;
+  return connection;
+}
+
+/** Conexão compartilhada do processo, no caminho de `DATABASE_PATH`. */
+export function getDatabase() {
+  database ??= openDatabase(process.env.DATABASE_PATH ?? 'data/qg-console.sqlite');
   return database;
+}
+
+/** Fecha a conexão compartilhada, se estiver aberta. */
+export function closeDatabase() {
+  database?.close();
+  database = undefined;
 }
