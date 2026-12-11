@@ -19,7 +19,7 @@ describe('ServiceDialog', () => {
     expect(dialog).not.toMatch(/\sopen/);
     const title = dialog.match(/aria-labelledby="([^"]+)"/)?.[1];
     const description = dialog.match(/aria-describedby="([^"]+)"/)?.[1];
-    expect(html).toMatch(new RegExp(`<h2 id="${title}" class="dialog__title[^"]*">Adicionar serviço</h2>`));
+    expect(html).toMatch(new RegExp(`<h2 id="${title}" class="qg-dialog__title[^"]*">Adicionar serviço</h2>`));
     expect(html).toContain(`id="${description}"`);
   });
 

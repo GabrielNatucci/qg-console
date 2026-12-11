@@ -193,6 +193,23 @@ export function createService(database: DatabaseSync, dashboardId: number, input
   return toService(row);
 }
 
+/**
+ * Altera nome e URL de um serviço. Devolve o serviço atualizado ou `undefined`
+ * se ele não existir. Lança `ServiceValidationError` se os campos forem inválidos.
+ */
+export function updateService(database: DatabaseSync, id: number, input: ServiceInput): Service | undefined {
+  const { name, url } = assertValid(input);
+  const row = database
+    .prepare(`UPDATE services SET name = ?, url = ? WHERE id = ? RETURNING ${SERVICE_COLUMNS}`)
+    .get(name, url, id) as ServiceRow | undefined;
+  return row && toService(row);
+}
+
+/** Remove um serviço. Devolve `false` se ele já não existia. */
+export function deleteService(database: DatabaseSync, id: number) {
+  return database.prepare('DELETE FROM services WHERE id = ?').run(id).changes > 0;
+}
+
 /** Endereço curto exibido no cartão: host e caminho, sem esquema nem barra final. */
 export function displayHost(url: string) {
   try {

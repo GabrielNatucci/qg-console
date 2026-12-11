@@ -1,13 +1,18 @@
 <script lang="ts">
+  import RemoveServiceDialog from '$lib/components/RemoveServiceDialog.svelte';
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { takeServiceDraft } from '$lib/service-draft';
   import { onMount } from 'svelte';
+  import type { EditedService, ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
   let addDialog: ServiceDialog | undefined = $state();
+  let editDialog: ServiceDialog | undefined = $state();
+  let removeDialog: RemoveServiceDialog | undefined = $state();
 
   const dashboardName = $derived(data.dashboard.name);
 
@@ -15,11 +20,31 @@
     addDialog?.open();
   }
 
+  function openEditDialog(service: ServiceView) {
+    editDialog?.open({ name: service.name, url: service.url }, { service: { id: service.id, name: service.name } });
+  }
+
+  function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
+    removeDialog?.open(service, {
+      focusAfter: returnFocusTo,
+      oncancel: () => editDialog?.resume(),
+      onlogin: () => editDialog?.keepDraftForLogin()
+    });
+  }
+
   const addButton = () => document.getElementById('add-service-button');
 
-  // Depois de entrar de novo, retoma o cadastro interrompido pela sessão expirada.
+  // Depois de entrar de novo, retoma o cadastro ou a edição interrompidos pela sessão expirada.
   onMount(() => {
-    if (data.admin) addDialog?.restoreDraft();
+    if (!data.admin) return;
+    const draft = takeServiceDraft();
+    if (!draft) return;
+    const notice = 'Você entrou de novo. Confira os dados e salve o serviço.';
+    if (!draft.service) addDialog?.open(draft.values, { notice });
+    // O rascunho de um serviço que foi removido nesse meio-tempo é descartado.
+    else if (data.services.some((item) => item.id === draft.service?.id)) {
+      editDialog?.open(draft.values, { service: draft.service, notice });
+    }
   });
 </script>
 
@@ -40,7 +65,7 @@
     {#if data.services.length > 0}
       <ul class="services" role="list">
         {#each data.services as service (service.id)}
-          <li><ServiceCard {service} /></li>
+          <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
         {/each}
       </ul>
     {:else}
@@ -68,8 +93,18 @@
     heading="Adicionar serviço"
     description="Crie um atalho para um serviço da sua rede local."
     fallbackFocus={addButton}
-    draftKey="qg:draft:add-service"
+    keepDraft
   />
+  <ServiceDialog
+    bind:this={editDialog}
+    action="?/updateService"
+    heading="Editar serviço"
+    description="Altere o nome ou o endereço do atalho."
+    fallbackFocus={addButton}
+    onremove={confirmRemove}
+    keepDraft
+  />
+  <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} />
 {/if}
 
 <style>

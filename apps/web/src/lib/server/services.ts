@@ -21,3 +21,11 @@ export function formText(data: FormData, field: string) {
   const value = data.get(field);
   return typeof value === 'string' ? value : '';
 }
+
+/** Lê o campo `id` do formulário: um inteiro positivo, ou `undefined`. */
+export function formId(data: FormData) {
+  const raw = formText(data, 'id');
+  if (!/^[1-9]\d{0,15}$/.test(raw)) return undefined;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : undefined;
+}

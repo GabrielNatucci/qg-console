@@ -11,8 +11,8 @@ const base: ServiceView = {
   url: 'http://jellyfin.lan:8096/'
 };
 
-function renderCard(service: ServiceView) {
-  return render(ServiceCard, { props: { service } }).body;
+function renderCard(service: ServiceView, onedit?: (service: ServiceView) => void) {
+  return render(ServiceCard, { props: { service, onedit } }).body;
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -43,5 +43,11 @@ describe('ServiceCard', () => {
     const html = renderCard({ ...base, name: '<img src=x onerror=alert(1)>' });
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img');
+  });
+
+  it('só mostra o botão de edição quando o painel permite editar', () => {
+    expect(renderCard(base)).not.toContain('card__edit');
+    const html = renderCard(base, () => {});
+    expect(html).toMatch(/<button[^>]*class="card__edit[^"]*"[^>]*aria-label="Editar Jellyfin"/);
   });
 });
