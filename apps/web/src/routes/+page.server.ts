@@ -3,11 +3,13 @@ import {
   deleteService,
   getDatabase,
   getDefaultDashboard,
+  updateDashboardLayout,
   updateService,
+  validateLayoutInput,
   validateServiceInput
 } from '@qg/core';
 import { error, fail } from '@sveltejs/kit';
-import { formId, loadDashboard, serviceFormValues } from '$lib/server/services';
+import { formId, formText, loadDashboard, serviceFormValues } from '$lib/server/services';
 import type { Actions, PageServerLoad } from './$types';
 
 function defaultDashboard() {
@@ -56,6 +58,20 @@ export const actions: Actions = {
     // Remover um serviço que já não existe deixa a grade no estado pedido: não é erro.
     deleteService(getDatabase(), id);
     return { removed: id };
+  },
+
+  saveLayout: async ({ request, locals }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para salvar o layout.' } });
+
+    const data = await request.formData();
+    const values = { columns: formText(data, 'columns'), density: formText(data, 'density') };
+    const result = validateLayoutInput(values);
+    if (!result.ok) return fail(400, { values, errors: result.errors });
+
+    if (!updateDashboardLayout(getDatabase(), defaultDashboard().id, result.value)) {
+      return fail(404, { values, errors: { form: 'Este painel não existe mais.' } });
+    }
+    return { layout: result.value };
   }
 };
 

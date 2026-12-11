@@ -103,8 +103,8 @@
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    width: 2.375rem;
-    height: 2.375rem;
+    width: var(--qg-card-icon-size);
+    height: var(--qg-card-icon-size);
     border-radius: var(--qg-radius-icon);
     color: var(--qg-color-accent);
     font-size: var(--qg-text-icon);

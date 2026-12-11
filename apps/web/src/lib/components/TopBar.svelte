@@ -5,9 +5,11 @@
     admin: boolean;
     /** Abre o modal de cadastro. Sem ele, o botão fica desabilitado. */
     onAddService?: () => void;
+    /** Abre o modal Editar painel. Sem ele, o botão fica desabilitado. */
+    onEditDashboard?: () => void;
   }
 
-  let { dashboardName, admin, onAddService }: Props = $props();
+  let { dashboardName, admin, onAddService, onEditDashboard }: Props = $props();
 
   const comingSoon = 'Disponível em breve';
 </script>
@@ -39,7 +41,16 @@
 
     <div class="actions">
       {#if admin}
-        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Editar painel">
+        <button
+          id="edit-dashboard-button"
+          type="button"
+          class="icon-button icon-button--active"
+          disabled={!onEditDashboard}
+          title={onEditDashboard ? 'Editar painel' : comingSoon}
+          aria-label="Editar painel"
+          aria-haspopup="dialog"
+          onclick={onEditDashboard}
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
           </svg>

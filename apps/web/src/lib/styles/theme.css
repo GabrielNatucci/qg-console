@@ -62,8 +62,9 @@
   --qg-topbar-height: 4.375rem; /* 70px */
   --qg-grid-column-gap: 1.125rem; /* 18px */
   --qg-grid-row-gap: 0.5rem; /* 8px */
-  --qg-card-min-width: 20rem; /* 320px */
+  --qg-card-min-width: 17.5rem; /* 280px: abaixo disso a grade usa menos colunas */
   --qg-card-padding: 0.8125rem; /* 13px */
+  --qg-card-icon-size: 2.375rem; /* 38px */
 
   /* Raios */
   --qg-radius-sm: 7px;

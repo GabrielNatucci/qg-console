@@ -193,6 +193,40 @@ if (adminPassword) {
   assert.ok(afterEdit, 'cartão mostra o nome editado');
   assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
 
+  // Layout da grade: salvo por painel, exige login e persiste ao recarregar.
+  const gridLayout = (page) => {
+    const grid = page.match(/<ul[^>]*class="services[^"]*"[^>]*>/)?.[0];
+    assert.ok(grid, 'grade de serviços');
+    return {
+      columns: grid.match(/data-columns="(\d)"/)?.[1],
+      density: grid.match(/data-density="(\w+)"/)?.[1],
+      style: grid.match(/--qg-grid-columns:\s*(\d)/)?.[1]
+    };
+  };
+  const originalLayout = gridLayout(await (await fetch(origin)).text());
+  assert.equal(originalLayout.style, originalLayout.columns, 'a grade usa as colunas salvas');
+  assert.match(adminPage, /<dialog[^>]*>[\s\S]*Editar painel[\s\S]*Salvar layout/, 'modal Editar painel presente');
+  const editDashboardButton = adminPage.match(/<button[^>]*aria-label="Editar painel"[^>]*>/)?.[0];
+  assert.ok(editDashboardButton && !/\sdisabled/.test(editDashboardButton), 'botão Editar painel habilitado');
+
+  const anonymousLayout = await action('/?/saveLayout', undefined, { columns: '1', density: 'compact' });
+  assert.equal(anonymousLayout.status, 401, 'salvar layout sem sessão é recusado');
+  const invalidLayout = await action('/?/saveLayout', cookie, { columns: '9', density: 'compact' });
+  assert.equal(invalidLayout.result.status, 400, 'layout com colunas fora das opções é recusado');
+  const newLayout = originalLayout.columns === '2' ? { columns: '1', density: 'compact' } : { columns: '2', density: 'compact' };
+  const savedLayout = await action('/?/saveLayout', cookie, newLayout);
+  assert.equal(savedLayout.result.type, 'success', 'salvar layout');
+  assert.deepEqual(
+    gridLayout(await (await fetch(origin)).text()),
+    { ...newLayout, style: newLayout.columns },
+    'layout salvo persiste ao recarregar'
+  );
+  const restoredLayout = await action('/?/saveLayout', cookie, {
+    columns: originalLayout.columns,
+    density: originalLayout.density
+  });
+  assert.equal(restoredLayout.result.type, 'success', 'layout original restaurado');
+
   // Status ao vivo: o worker checa em segundo plano e o endpoint de polling reflete o resultado.
   const live = [
     // O web responde na rede interna do Compose.
