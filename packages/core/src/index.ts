@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+export * from './appearance.js';
 export * from './auth.js';
 export * from './dashboards.js';
 export * from './history.js';
@@ -17,7 +18,8 @@ export const migrations = [
   '004_monitoring.sql',
   '005_check_history.sql',
   '006_dashboard_layout.sql',
-  '007_service_groups_icons.sql'
+  '007_service_groups_icons.sql',
+  '008_dashboard_appearance.sql'
 ];
 
 let database: DatabaseSync | undefined;

@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getDefaultDashboard } from './dashboards.js';
 import { migrations, openDatabase } from './index.js';
 import {
   createService,
   deleteService,
   displayHost,
-  getDefaultDashboard,
   getService,
   listGroups,
   listServices,
@@ -45,7 +45,7 @@ describe('migração 003', () => {
   it('cria o painel padrão Homelab', () => {
     const database = openDatabase(path);
     try {
-      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab', layout: { columns: 3, density: 'comfortable' } });
+      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab', layout: { columns: 3, density: 'comfortable' }, appearance: { theme: 'estacao', cardShape: 'rectangular' } });
     } finally {
       database.close();
     }

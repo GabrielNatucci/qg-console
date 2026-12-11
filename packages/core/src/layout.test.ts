@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase } from './index.js';
 import { DEFAULT_LAYOUT, getDashboardLayout, updateDashboardLayout, validateLayoutInput } from './layout.js';
-import { getDefaultDashboard } from './services.js';
+import { getDefaultDashboard } from './dashboards.js';
 
 let directory: string;
 let database: DatabaseSync;

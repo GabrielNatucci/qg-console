@@ -1,6 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Density } from './layout.js';
-import type { Dashboard } from './services.js';
+import type { CardShape, DashboardAppearance, Theme } from './appearance.js';
+import type { DashboardLayout, Density } from './layout.js';
+
+export interface Dashboard {
+  id: number;
+  name: string;
+  /** Colunas e densidade da grade. */
+  layout: DashboardLayout;
+  /** Tema e formato dos cartões. */
+  appearance: DashboardAppearance;
+}
 
 /** Tamanho máximo do nome de um painel, em caracteres. */
 export const MAX_DASHBOARD_NAME_LENGTH = 40;
@@ -40,12 +49,27 @@ interface DashboardRow {
   name: string;
   grid_columns: number;
   density: Density;
+  theme: Theme;
+  card_shape: CardShape;
 }
 
-const DASHBOARD_COLUMNS = 'id, name, grid_columns, density';
+const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, theme, card_shape';
 
 function toDashboard(row: DashboardRow): Dashboard {
-  return { id: row.id, name: row.name, layout: { columns: row.grid_columns, density: row.density } };
+  return {
+    id: row.id,
+    name: row.name,
+    layout: { columns: row.grid_columns, density: row.density },
+    appearance: { theme: row.theme, cardShape: row.card_shape }
+  };
+}
+
+/** Painel aberto por padrão: o primeiro na ordem dos painéis. */
+export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefined {
+  const row = database.prepare(`SELECT ${DASHBOARD_COLUMNS} FROM dashboards ORDER BY position, id LIMIT 1`).get() as
+    | DashboardRow
+    | undefined;
+  return row && toDashboard(row);
 }
 
 /** Painéis na ordem do seletor (ordem de criação). */

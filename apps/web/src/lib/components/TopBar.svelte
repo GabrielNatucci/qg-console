@@ -283,7 +283,7 @@
     border: 1px solid var(--qg-color-border);
     border-radius: var(--qg-radius-md);
     background: var(--qg-color-surface);
-    box-shadow: 0 10px 30px rgb(21 38 60 / 0.18);
+    box-shadow: 0 10px 30px var(--qg-color-shadow);
     list-style: none;
   }
 

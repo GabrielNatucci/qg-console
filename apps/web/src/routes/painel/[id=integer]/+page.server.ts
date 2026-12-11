@@ -7,8 +7,10 @@ import {
   getDatabase,
   getService,
   renameDashboard,
+  updateDashboardAppearance,
   updateDashboardLayout,
   updateService,
+  validateAppearanceInput,
   validateDashboardName,
   validateLayoutInput,
   validateServiceInput
@@ -27,7 +29,11 @@ function serviceInDashboard(id: number, dashboardId: number) {
   return getService(getDatabase(), id)?.dashboardId === dashboardId;
 }
 
-export const load: PageServerLoad = ({ params }) => loadDashboard(routeDashboardId(params));
+export const load: PageServerLoad = ({ params, locals }) => {
+  const data = loadDashboard(routeDashboardId(params));
+  locals.theme = data.dashboard.appearance.theme;
+  return data;
+};
 
 const missingDashboard = 'Este painel não existe mais. Ele pode ter sido removido em outra aba.';
 
@@ -105,6 +111,20 @@ export const actions: Actions = {
     }
     if (!saved) return fail(404, { values, errors: { form: missingDashboard } });
     return { layout: result.value, name: name?.ok ? name.value : undefined };
+  },
+
+  saveAppearance: async ({ request, locals, params }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para salvar as configurações.' } });
+
+    const data = await request.formData();
+    const values = { theme: formText(data, 'theme'), cardShape: formText(data, 'cardShape') };
+    const result = validateAppearanceInput(values);
+    if (!result.ok) return fail(400, { values, errors: result.errors });
+
+    if (!updateDashboardAppearance(getDatabase(), routeDashboardId(params), result.value)) {
+      return fail(404, { values, errors: { form: missingDashboard } });
+    }
+    return { appearance: result.value };
   },
 
   createDashboard: async ({ request, locals }) => {

@@ -1,0 +1,345 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
+  import type { SubmitFunction } from '@sveltejs/kit';
+  import { tick } from 'svelte';
+  import {
+    CARD_SHAPE_LABELS,
+    CARD_SHAPES,
+    THEME_OPTIONS,
+    type AppearanceFormErrors,
+    type DashboardAppearance
+  } from '$lib/appearance-view';
+  import { saveDeadline } from '$lib/layout-view';
+
+  interface Props {
+    dashboardName: string;
+    /**
+     * Recebe a aparência em edição a cada mudança, para o painel mostrar a prévia,
+     * e `undefined` quando o modal fecha sem salvar (volta à aparência salva).
+     */
+    onpreview: (appearance: DashboardAppearance | undefined) => void;
+    /** Recebe a aparência que o servidor confirmou ter salvo, antes da recarga dos dados. */
+    onsaved: (appearance: DashboardAppearance) => void;
+    /** Para onde o foco vai ao fechar, se o botão que abriu o modal sumiu da página. */
+    fallbackFocus?: () => HTMLElement | null;
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
+  }
+
+  let { dashboardName, onpreview, onsaved, fallbackFocus, loginHref = '/login' }: Props = $props();
+
+  let dialog: HTMLDialogElement | undefined = $state();
+  let values: DashboardAppearance = $state({ theme: 'estacao', cardShape: 'rectangular' });
+  let errors: AppearanceFormErrors = $state({});
+  let submitting = $state(false);
+  let sessionExpired = $state(false);
+  let opener: HTMLElement | null = null;
+  let saved = false;
+
+  const id = $props.id();
+
+  const FAILED = 'Não foi possível salvar as configurações. Tente de novo.';
+  const UNCERTAIN = 'Sem resposta do servidor: as configurações podem ter sido salvas ou não. Salve de novo para garantir.';
+
+  /** Abre o modal com a aparência salva do painel. */
+  export async function open(appearance: DashboardAppearance) {
+    if (!dialog || dialog.open) return;
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    values = { ...appearance };
+    errors = {};
+    submitting = false;
+    sessionExpired = false;
+    saved = false;
+    dialog.showModal();
+    await tick();
+    dialog.querySelector<HTMLElement>('input[name="theme"]:checked')?.focus();
+  }
+
+  function preview() {
+    onpreview({ ...values });
+  }
+
+  // Fechar sem salvar (Cancelar, ×, Esc ou clique fora) descarta a prévia.
+  function onclose() {
+    if (!saved) onpreview(undefined);
+    const target = opener?.isConnected ? opener : fallbackFocus?.();
+    target?.focus();
+    opener = null;
+  }
+
+  function onclick(event: MouseEvent) {
+    if (event.target === dialog && !submitting) dialog.close();
+  }
+
+  function oncancel(event: Event) {
+    if (submitting) event.preventDefault();
+  }
+
+  async function showError(next: AppearanceFormErrors, uncertain = false) {
+    submitting = false;
+    errors = next;
+    // Sem resposta, a escolha pode ter sido gravada: recarrega os dados em segundo plano.
+    if (uncertain) invalidateAll().catch(() => {});
+    await tick();
+    dialog?.querySelector<HTMLElement>('[data-form-error]')?.focus();
+  }
+
+  const submit: SubmitFunction = ({ controller }) => {
+    submitting = true;
+    errors = {};
+    sessionExpired = false;
+    const sent = { ...values };
+    let expired = false;
+    const disarm = saveDeadline(controller, () => {
+      expired = true;
+      void showError({ form: UNCERTAIN }, true);
+    });
+    return async ({ result, update }) => {
+      disarm();
+      if (expired) return;
+      if (result.type === 'success') {
+        // A página passa a usar a aparência salva já, sem esperar a recarga dos dados.
+        onsaved((result.data?.appearance as DashboardAppearance | undefined) ?? sent);
+        saved = true;
+        submitting = false;
+        dialog?.close();
+        invalidateAll().catch(() => {});
+        return;
+      }
+      if (result.type === 'redirect') {
+        submitting = false;
+        await update();
+        return;
+      }
+      if (result.type === 'failure') {
+        await showError((result.data?.errors as AppearanceFormErrors | undefined) ?? { form: FAILED });
+        return;
+      }
+      if (result.status === undefined) {
+        await showError({ form: UNCERTAIN }, true);
+        return;
+      }
+      sessionExpired = result.status === 401;
+      await showError({
+        form: sessionExpired ? 'Sua sessão expirou. Entre de novo para salvar as configurações.' : FAILED
+      });
+    };
+  };
+</script>
+
+<dialog
+  bind:this={dialog}
+  class="qg-dialog settings"
+  aria-labelledby="{id}-title"
+  aria-describedby="{id}-description"
+  {onclose}
+  {oncancel}
+  {onclick}
+>
+  <div class="qg-dialog__content">
+    <header class="qg-dialog__header">
+      <div>
+        <h2 id="{id}-title" class="qg-dialog__title">Configurações</h2>
+        <p id="{id}-description" class="qg-dialog__description">Aparência do {dashboardName}.</p>
+      </div>
+      <button
+        type="button"
+        class="qg-dialog__close"
+        aria-label="Fechar"
+        disabled={submitting}
+        onclick={() => dialog?.close()}
+      >
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+
+    <form method="POST" action="?/saveAppearance" class="qg-dialog__form" novalidate use:enhance={submit}>
+      <fieldset class="choices" disabled={submitting}>
+        <legend class="choices__legend">Tema</legend>
+        <div class="choices__grid">
+          {#each THEME_OPTIONS as option (option.value)}
+            <label class="choice">
+              <input
+                class="visually-hidden"
+                type="radio"
+                name="theme"
+                value={option.value}
+                bind:group={values.theme}
+                onchange={preview}
+              />
+              <span
+                class="choice__swatch"
+                style:--swatch-surface={option.surface}
+                style:--swatch-accent={option.accent}
+                aria-hidden="true"
+              ></span>
+              <span class="choice__label">{option.label}</span>
+              <span class="choice__check" aria-hidden="true">✓</span>
+            </label>
+          {/each}
+        </div>
+        {#if errors.theme}
+          <p class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.theme}
+          </p>
+        {/if}
+      </fieldset>
+
+      <hr class="settings__divider" />
+
+      <fieldset class="choices" disabled={submitting}>
+        <legend class="choices__legend">Formato dos cartões</legend>
+        <div class="choices__grid">
+          {#each CARD_SHAPES as shape (shape)}
+            <label class="choice">
+              <input
+                class="visually-hidden"
+                type="radio"
+                name="cardShape"
+                value={shape}
+                bind:group={values.cardShape}
+                onchange={preview}
+              />
+              <span class="choice__label">{CARD_SHAPE_LABELS[shape]}</span>
+              <span class="choice__check" aria-hidden="true">✓</span>
+            </label>
+          {/each}
+        </div>
+        {#if errors.cardShape}
+          <p class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.cardShape}
+          </p>
+        {/if}
+      </fieldset>
+
+      {#if errors.form}
+        <p class="qg-dialog__error" role="alert" tabindex="-1" data-form-error>
+          <span class="qg-field__error-mark" aria-hidden="true">!</span>
+          <span>
+            {errors.form}
+            {#if sessionExpired}
+              <a href={loginHref}>Entrar</a>
+            {/if}
+          </span>
+        </p>
+      {/if}
+
+      <footer class="qg-dialog__footer">
+        <button type="button" class="qg-button" disabled={submitting} onclick={() => dialog?.close()}>
+          Cancelar
+        </button>
+        <button type="submit" class="qg-button qg-button--primary" disabled={submitting}>
+          {submitting ? 'Salvando…' : 'Salvar configurações'}
+        </button>
+      </footer>
+    </form>
+  </div>
+</dialog>
+
+<style>
+  .settings {
+    width: min(calc(100% - 2rem), 30.5rem);
+  }
+
+  .choices {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .choices__legend {
+    margin-bottom: 0.625rem;
+    padding: 0;
+    color: var(--qg-color-text-muted);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .choices__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    gap: 0.5rem;
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.625rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface);
+    color: var(--qg-color-text);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-medium);
+    cursor: pointer;
+  }
+
+  .choice:hover {
+    border-color: var(--qg-color-accent);
+  }
+
+  /* Escolhido: fundo, negrito e marca ✓, além da cor da borda. */
+  .choice:has(input:checked) {
+    border-color: var(--qg-color-accent);
+    background: var(--qg-color-surface-selected);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .choice:has(input:focus-visible) {
+    outline: 2px solid var(--qg-color-focus);
+    outline-offset: 2px;
+  }
+
+  fieldset:disabled .choice {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  .choice__swatch {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid var(--qg-color-border);
+    border-radius: 5px;
+    background: var(--swatch-surface);
+  }
+
+  .choice__swatch::after {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--swatch-accent);
+  }
+
+  .choice__label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .choice__check {
+    visibility: hidden;
+    color: var(--qg-color-accent);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .choice:has(input:checked) .choice__check {
+    visibility: visible;
+  }
+
+  .settings__divider {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--qg-color-border);
+  }
+</style>

@@ -35,7 +35,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
 
-  return resolve(event);
+  // O tema vem do painel aberto (a página define `locals.theme` no load); as
+  // demais páginas usam o padrão.
+  return resolve(event, {
+    transformPageChunk: ({ html }) => html.replace('%qg.theme%', event.locals.theme ?? 'estacao')
+  });
 };
 
 /**

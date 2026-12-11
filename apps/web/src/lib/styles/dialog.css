@@ -17,7 +17,7 @@
 }
 
 .qg-dialog::backdrop {
-  background: rgb(21 38 60 / 0.45);
+  background: var(--qg-color-backdrop);
 }
 
 .qg-dialog__content {
