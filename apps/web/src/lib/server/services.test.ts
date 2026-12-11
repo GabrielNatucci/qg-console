@@ -61,7 +61,7 @@ describe('load', () => {
   it('sem serviços devolve o painel padrão e a lista vazia', () => {
     const page = loadPage();
     expect(page).toMatchObject({ dashboard: { id: 1, name: 'Homelab' }, services: [] });
-    expect(page.availability.buckets).toHaveLength(48);
+    expect(page.availability.end - page.availability.start).toBe(24 * 60 * 60_000);
     expect(page.availability.buckets.every((bucket) => bucket.total === 0)).toBe(true);
   });
 });
@@ -131,7 +131,8 @@ describe('status ao vivo', () => {
     const body = await response.json();
     const page = loadPage();
     expect(body.services).toEqual(page.services);
-    expect(body.availability).toMatchObject({ start: page.availability.start, end: page.availability.end });
+    expect(body.availability.end - body.availability.start).toBe(24 * 60 * 60_000);
+    expect(body.availability.buckets).toHaveLength(page.availability.buckets.length);
   });
 
   it('o endpoint de polling devolve a disponibilidade agregada do painel', async () => {

@@ -262,17 +262,21 @@ if (adminPassword) {
 
   // Disponibilidade em 24 h: o worker grava o histórico e o polling devolve o agregado.
   const { availability } = await (await fetch(new URL('/api/services', origin))).json();
-  assert.equal(availability.buckets.length, 48, 'disponibilidade: 48 intervalos de 30 min');
+  assert.ok([48, 49].includes(availability.buckets.length), 'disponibilidade: intervalos de 30 min (o primeiro e o último podem ser parciais)');
   assert.equal(availability.end - availability.start, 24 * 60 * 60_000, 'disponibilidade: janela de 24 h');
-  const current = availability.buckets.at(-1);
-  assert.ok(current.total >= 3 && current.online >= 1, 'disponibilidade: o intervalo atual tem as checagens recentes');
-  assert.ok(current.online < current.total, 'disponibilidade: as checagens offline entram no agregado');
+  // Soma a janela toda: logo depois de :00 ou :30, as checagens recentes podem estar no intervalo anterior.
+  const windowTotals = availability.buckets.reduce(
+    (sum, bucket) => ({ total: sum.total + bucket.total, online: sum.online + bucket.online }),
+    { total: 0, online: 0 }
+  );
+  assert.ok(windowTotals.total >= 3 && windowTotals.online >= 1, 'disponibilidade: a janela tem as checagens recentes');
+  assert.ok(windowTotals.online < windowTotals.total, 'disponibilidade: as checagens offline entram no agregado');
 
   const livePage = await (await fetch(origin)).text();
   const liveCards = parseCards(livePage);
   assertHealthMatchesCards(livePage, 'status ao vivo');
   assert.match(livePage, /<h3[^>]*>Disponibilidade nas últimas 24 h<\/h3>/, 'gráfico de disponibilidade na faixa');
-  assert.equal((livePage.match(/class="chart__slot/g) ?? []).length, 48, 'gráfico com 48 intervalos');
+  assert.ok([48, 49].includes((livePage.match(/class="chart__slot/g) ?? []).length), 'gráfico com um slot por intervalo');
   const liveHealth = parseHealth(livePage);
   assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
   const webCard = liveCards.find((item) => item.name === `${serviceName} web`);

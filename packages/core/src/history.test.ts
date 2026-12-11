@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AVAILABILITY_BUCKET_MS,
-  AVAILABILITY_BUCKETS,
+  AVAILABILITY_WINDOW_MS,
   getAvailability,
   pruneCheckSamples
 } from './history.js';
@@ -66,14 +66,33 @@ describe('recordCheck e o histórico', () => {
 });
 
 describe('getAvailability', () => {
-  it('cobre 24 h em 48 intervalos de 30 min alinhados ao relógio, terminando no atual', () => {
+  it('cobre exatamente as últimas 24 h em intervalos de 30 min alinhados ao relógio', () => {
     const availability = getAvailability(database, 1, now);
     expect(availability.bucketMs).toBe(AVAILABILITY_BUCKET_MS);
-    expect(availability.buckets).toHaveLength(AVAILABILITY_BUCKETS);
-    expect(availability.end).toBe(Date.UTC(2026, 11, 11, 15, 0));
-    expect(availability.start).toBe(Date.UTC(2026, 11, 10, 15, 0));
-    expect(availability.buckets[0].start).toBe(availability.start);
-    expect(availability.buckets.at(-1)!.start).toBe(Date.UTC(2026, 11, 11, 14, 30));
+    expect(availability.end).toBe(now);
+    expect(availability.start).toBe(now - AVAILABILITY_WINDOW_MS);
+    // 14:40 de ontem a 14:40 de hoje: 14:40–15:00 parcial, 47 inteiros e 14:30–14:40 parcial.
+    expect(availability.buckets).toHaveLength(49);
+    expect(availability.buckets[0]).toMatchObject({ start: Date.UTC(2026, 11, 10, 14, 40), end: Date.UTC(2026, 11, 10, 15, 0) });
+    expect(availability.buckets[1]).toMatchObject({ start: Date.UTC(2026, 11, 10, 15, 0), end: Date.UTC(2026, 11, 10, 15, 30) });
+    expect(availability.buckets.at(-1)).toMatchObject({ start: Date.UTC(2026, 11, 11, 14, 30), end: now });
+  });
+
+  it('com o horário num limite, usa 48 intervalos inteiros', () => {
+    const aligned = Date.UTC(2026, 11, 11, 14, 30);
+    const { buckets } = getAvailability(database, 1, aligned);
+    expect(buckets).toHaveLength(48);
+    expect(buckets[0].start).toBe(aligned - AVAILABILITY_WINDOW_MS);
+    expect(buckets.at(-1)).toMatchObject({ start: aligned - AVAILABILITY_BUCKET_MS, end: aligned });
+  });
+
+  it('inclui uma queda de 23 h 55 min atrás e a checagem feita agora', () => {
+    const service = add('NAS');
+    record(service.id, false, Date.UTC(2026, 11, 10, 14, 45));
+    record(service.id, true, now);
+    const { buckets } = getAvailability(database, 1, now);
+    expect(buckets[0]).toMatchObject({ total: 1, online: 0 });
+    expect(buckets.at(-1)).toMatchObject({ total: 1, online: 1 });
   });
 
   it('agrega a porcentagem do painel e deixa intervalos sem amostras como lacuna', () => {
@@ -93,7 +112,7 @@ describe('getAvailability', () => {
     expect(buckets.at(-1)).toMatchObject({ total: 4, online: 3 });
     expect(buckets.at(-5)).toMatchObject({ start: current - 2 * HOUR, total: 2, online: 0 });
     // Worker parado no resto do tempo: sem amostras, não é 0% nem 100%.
-    expect(buckets.filter((bucket) => bucket.total === 0)).toHaveLength(46);
+    expect(buckets.filter((bucket) => bucket.total === 0)).toHaveLength(47);
   });
 
   it('ignora amostras fora da janela e de outros painéis', () => {
@@ -102,7 +121,7 @@ describe('getAvailability', () => {
     const other = add('Outro', 2);
     const start = getAvailability(database, 1, now).start;
     record(a.id, true, start - 1);
-    record(a.id, true, Date.UTC(2026, 11, 11, 15, 0));
+    record(a.id, true, now + 1);
     record(other.id, true, now);
     expect(getAvailability(database, 1, now).buckets.every((bucket) => bucket.total === 0)).toBe(true);
     expect(getAvailability(database, 2, now).buckets.at(-1)).toMatchObject({ total: 1, online: 1 });
