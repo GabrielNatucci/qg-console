@@ -17,7 +17,12 @@ const html = await response.text();
 assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
 const missing = await fetch(new URL('/painel/999999', origin));
 assert.equal(missing.status, 404, 'painel inexistente responde 404');
-assert.match(await missing.text(), /<a[^>]*href="\/"[^>]*>Ir para o primeiro painel<\/a>/, 'página 404 leva de volta ao primeiro painel');
+const missingHtml = await missing.text();
+assert.match(missingHtml, /<a[^>]*href="\/"[^>]*>Ir para o primeiro painel<\/a>/, 'página 404 leva de volta ao primeiro painel');
+assert.match(missingHtml, /Este painel não existe/, '404 de painel explica que ele pode ter sido removido');
+const unknownPage = await fetch(new URL('/endereco-inexistente', origin));
+assert.equal(unknownPage.status, 404, 'endereço desconhecido responde 404');
+assert.match(await unknownPage.text(), /Este endereço não existe/, '404 genérico não fala em painel removido');
 
 assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');

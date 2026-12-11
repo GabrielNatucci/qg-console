@@ -140,6 +140,7 @@ describe('status ao vivo', () => {
     const page = loadPage();
     expect(body.services).toEqual(page.services);
     expect(body.dashboards).toEqual(page.dashboards);
+    expect(body.dashboard).toEqual(page.dashboard);
     expect(body.availability.end - body.availability.start).toBe(24 * 60 * 60_000);
     expect(body.availability.buckets).toHaveLength(page.availability.buckets.length);
   });

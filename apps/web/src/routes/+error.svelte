@@ -1,5 +1,12 @@
 <script lang="ts">
   import { page } from '$app/state';
+
+  // Só a rota de um painel diz que ele pode ter sido removido.
+  const missing = $derived(
+    page.url.pathname.startsWith('/painel/')
+      ? 'Este painel não existe. Ele pode ter sido removido.'
+      : 'Este endereço não existe no QG Console.'
+  );
 </script>
 
 <svelte:head>
@@ -10,7 +17,7 @@
   <h1 class="error__title">{page.status === 404 ? 'Página não encontrada' : 'Algo deu errado'}</h1>
   <p class="error__text">
     {page.status === 404
-      ? 'Este painel não existe. Ele pode ter sido removido.'
+      ? missing
       : (page.error?.message ?? 'Tente de novo em alguns instantes.')}
   </p>
   <!-- Recarga completa: `/` abre o primeiro painel que existe. -->
