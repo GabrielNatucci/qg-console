@@ -103,17 +103,30 @@ export function isCheckCurrent(database: DatabaseSync, id: number, generation: n
 }
 
 /**
- * Grava o resultado de uma checagem, se ela ainda valer (veja `isCheckCurrent`).
- * Devolve `false` quando o resultado foi descartado.
+ * Grava o resultado de uma checagem, se ela ainda valer (veja `isCheckCurrent`),
+ * e guarda uma amostra no histórico de disponibilidade. Devolve `false` quando o
+ * resultado foi descartado.
  */
 export function recordCheck(database: DatabaseSync, record: CheckRecord) {
-  const { changes } = database
-    .prepare(
-      `UPDATE services SET online = ?, latency_ms = ?, checked_at = ?
-       WHERE id = ? AND check_generation = ? AND monitoring = 1`
-    )
-    .run(Number(record.online), record.latencyMs, record.checkedAt, record.id, record.generation);
-  return changes > 0;
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const { changes } = database
+      .prepare(
+        `UPDATE services SET online = ?, latency_ms = ?, checked_at = ?
+         WHERE id = ? AND check_generation = ? AND monitoring = 1`
+      )
+      .run(Number(record.online), record.latencyMs, record.checkedAt, record.id, record.generation);
+    if (changes > 0) {
+      database
+        .prepare('INSERT INTO check_samples (service_id, checked_at, online) VALUES (?, ?, ?)')
+        .run(record.id, record.checkedAt, Number(record.online));
+    }
+    database.exec('COMMIT');
+    return changes > 0;
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 /** Registra a configuração do worker que acabou de iniciar. */

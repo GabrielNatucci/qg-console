@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../../hooks.server';
 import { GET as getServices } from '../../routes/api/services/+server';
 import { actions, load } from '../../routes/+page.server';
+import type { Availability } from '$lib/availability';
 import type { ServiceView } from '$lib/service-view';
 import { SESSION_COOKIE } from './security';
 import { fakeCookies, formRequest } from './test-helpers';
@@ -52,12 +53,16 @@ function loadPage() {
   return load({ locals: { admin: false } } as AnyEvent) as {
     dashboard: { id: number; name: string };
     services: ServiceView[];
+    availability: Availability;
   };
 }
 
 describe('load', () => {
   it('sem serviços devolve o painel padrão e a lista vazia', () => {
-    expect(loadPage()).toEqual({ dashboard: { id: 1, name: 'Homelab' }, services: [] });
+    const page = loadPage();
+    expect(page).toMatchObject({ dashboard: { id: 1, name: 'Homelab' }, services: [] });
+    expect(page.availability.end - page.availability.start).toBe(24 * 60 * 60_000);
+    expect(page.availability.buckets.every((bucket) => bucket.total === 0)).toBe(true);
   });
 });
 
@@ -123,7 +128,21 @@ describe('status ao vivo', () => {
     createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
     const response = await getServices({} as AnyEvent);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual({ services: loadPage().services });
+    const body = await response.json();
+    const page = loadPage();
+    expect(body.services).toEqual(page.services);
+    expect(body.availability.end - body.availability.start).toBe(24 * 60 * 60_000);
+    expect(body.availability.buckets).toHaveLength(page.availability.buckets.length);
+  });
+
+  it('o endpoint de polling devolve a disponibilidade agregada do painel', async () => {
+    const database = getDatabase();
+    const service = createService(database, 1, { name: 'NAS', url: 'http://nas.lan' });
+    const now = Date.now();
+    recordCheck(database, { id: service.id, generation: 0, online: true, latencyMs: 4, checkedAt: now });
+    recordCheck(database, { id: service.id, generation: 0, online: false, latencyMs: null, checkedAt: now });
+    const { availability } = await (await getServices({} as AnyEvent)).json();
+    expect(availability.buckets.at(-1)).toMatchObject({ total: 2, online: 1 });
   });
 
   it('cadastra com as opções do formulário', async () => {

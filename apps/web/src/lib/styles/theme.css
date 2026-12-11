@@ -30,6 +30,8 @@
   --qg-color-on-band-muted: #aac4e9;
   --qg-color-band-divider: #24426a;
   --qg-color-band-offline: #ffc0a7;
+  --qg-color-band-bar: #8eb8ff;
+  --qg-color-band-bar-alert: #ffaa8a;
 
   /* Tipografia */
   --qg-font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Roboto, Arial,
