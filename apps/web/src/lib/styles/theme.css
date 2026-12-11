@@ -24,6 +24,12 @@
   --qg-color-icon-sky: #dcebf7;
   --qg-color-icon-mint: #ddeee7;
   --qg-color-focus: #1555b7;
+  /* Faixa Saúde da rede */
+  --qg-color-band: #102747;
+  --qg-color-on-band: #eef5ff;
+  --qg-color-on-band-muted: #aac4e9;
+  --qg-color-band-divider: #24426a;
+  --qg-color-band-offline: #ffc0a7;
 
   /* Tipografia */
   --qg-font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Roboto, Arial,

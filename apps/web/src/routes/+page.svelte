@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NetworkHealth from '$lib/components/NetworkHealth.svelte';
   import RemoveServiceDialog from '$lib/components/RemoveServiceDialog.svelte';
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
@@ -101,6 +102,10 @@
     <h1 class="page__title">{dashboardName}</h1>
     <p class="page__subtitle">Seus serviços na rede local</p>
   </header>
+
+  {#if services.length > 0}
+    <NetworkHealth {services} />
+  {/if}
 
   <section aria-labelledby="services-heading">
     <h2 id="services-heading" class="visually-hidden">Serviços</h2>

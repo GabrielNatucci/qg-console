@@ -51,7 +51,40 @@ function parseCards(page) {
   });
 }
 
+/** Contadores da faixa Saúde da rede, ou `undefined` se ela não estiver na página. */
+function parseHealth(page) {
+  const band = page.match(/<section class="health[\s\S]*?<\/section>/)?.[0];
+  if (!band) return undefined;
+  assert.match(band, /<h2[^>]*>Saúde da rede<\/h2>/, 'título da faixa Saúde da rede');
+  const count = (key) => {
+    const value = band.match(new RegExp(`data-count="${key}"[\\s\\S]*?<span class="visually-hidden[^"]*">(\\d+)<\/span>`));
+    assert.ok(value, `Saúde da rede: contador ${key}`);
+    return Number(value[1]);
+  };
+  return { online: count('online'), offline: count('offline'), registered: count('registered') };
+}
+
+/** Os contadores da faixa batem com os cartões da mesma página. */
+function assertHealthMatchesCards(page, label) {
+  const pageCards = parseCards(page);
+  const health = parseHealth(page);
+  if (pageCards.length === 0) {
+    assert.equal(health, undefined, `${label}: sem serviços, sem faixa Saúde da rede`);
+    return;
+  }
+  assert.deepEqual(
+    health,
+    {
+      online: pageCards.filter((card) => card.status === 'online').length,
+      offline: pageCards.filter((card) => card.status === 'offline').length,
+      registered: pageCards.length
+    },
+    `${label}: contadores da Saúde da rede batem com os cartões`
+  );
+}
+
 const cards = parseCards(html);
+assertHealthMatchesCards(html, 'página inicial');
 if (cards.length === 0) {
   assert.match(html, /Nenhum serviço cadastrado/, 'estado vazio sem serviços');
   assert.match(html, /<a href="\/login"[^>]*>Entre como admin<\/a>/, 'estado vazio convida o visitante a entrar');
@@ -193,7 +226,11 @@ if (adminPassword) {
   }
   assert.ok(statuses[`${serviceName} web`].latencyMs >= 0, 'serviço online informa a latência');
 
-  const liveCards = parseCards(await (await fetch(origin)).text());
+  const livePage = await (await fetch(origin)).text();
+  const liveCards = parseCards(livePage);
+  assertHealthMatchesCards(livePage, 'status ao vivo');
+  const liveHealth = parseHealth(livePage);
+  assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
   const webCard = liveCards.find((item) => item.name === `${serviceName} web`);
   assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
   assert.equal(
