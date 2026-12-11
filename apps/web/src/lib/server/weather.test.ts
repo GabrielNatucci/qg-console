@@ -95,6 +95,9 @@ describe('createWeatherService', () => {
     clock = FAILURE_TTL_MS;
     expect(await flaky.get('Recife')).toMatchObject({ state: 'ok', city: 'Recife' });
 
+    const empty = createWeatherService(fakeOpenMeteo({ results: [{}] }) as typeof fetch);
+    expect(await empty.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
+
     const broken = createWeatherService(fakeOpenMeteo(undefined, { current: {} }) as typeof fetch);
     expect(await broken.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
 

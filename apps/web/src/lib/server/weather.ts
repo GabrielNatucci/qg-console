@@ -102,6 +102,8 @@ async function geocode(fetcher: Fetch, city: string): Promise<Place | null> {
   const valid = results.filter(
     (result) => typeof result?.name === 'string' && isNumber(result.latitude) && isNumber(result.longitude)
   );
+  // Resultados sem nenhuma cidade utilizável são resposta inválida, não "cidade não encontrada".
+  if (results.length > 0 && valid.length === 0) throw new UnavailableError();
   const match = qualifier
     ? valid.find((result) =>
         [result.admin1, result.country, result.country_code].some(

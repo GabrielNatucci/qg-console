@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { formatClock, formatDegrees, type WeatherKind, type WeatherResult } from '$lib/weather-view';
 
   interface Props {
@@ -32,10 +32,14 @@
     return () => clearInterval(timer);
   });
 
+  // Valores simples: o polling do painel recria os objetos do pai a cada 10 s, mas a
+  // busca só recomeça quando o painel ou a cidade salva mudam de fato.
+  const weatherKey = $derived(`${dashboardId}\n${savedCity}`);
+
   // Busca o clima depois de montar: sem internet, o painel abre e o relógio funciona.
   $effect(() => {
-    const id = dashboardId;
-    void savedCity; // nova busca quando a cidade salva muda
+    void weatherKey;
+    const id = untrack(() => dashboardId);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     loading = true;

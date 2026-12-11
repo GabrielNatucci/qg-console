@@ -441,7 +441,7 @@ if (adminPassword) {
     assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
     assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
   }
-  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), 'estacao', 'o tema de um painel não muda o outro');
+  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), themeOf(homePage), 'o tema de um painel não muda o outro');
 
   // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
   const widgetsOf = (page) => (showsClock(page) ? 'clock-weather' : 'health');
