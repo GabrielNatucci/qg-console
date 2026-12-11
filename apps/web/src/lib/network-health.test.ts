@@ -75,6 +75,12 @@ describe('describeLastCheck', () => {
     );
   });
 
+  it('mostra o ano quando a verificação é do mesmo dia de outro ano', () => {
+    expect(describeLastCheck(Date.UTC(2025, 11, 11, 17, 32), now, 'America/Sao_Paulo')).toBe(
+      'Última verificação em 11/12/2025 às 14:32'
+    );
+  });
+
   it('avisa quando ainda não houve verificação', () => {
     expect(describeLastCheck(null, now)).toBe('Nenhuma verificação ainda');
   });

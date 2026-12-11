@@ -72,7 +72,12 @@ export function describeLastCheck(lastCheckedAt: number | null, now: number, tim
   const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone }).format(
     lastCheckedAt
   );
-  const day = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone });
-  if (day.format(lastCheckedAt) === day.format(now)) return `Última verificação às ${time}`;
-  return `Última verificação em ${day.format(lastCheckedAt)} às ${time}`;
+  const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone });
+  if (date.format(lastCheckedAt) === date.format(now)) return `Última verificação às ${time}`;
+  // O ano só aparece quando não é o atual.
+  const sameYear = date.format(lastCheckedAt).slice(-4) === date.format(now).slice(-4);
+  const day = sameYear
+    ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone }).format(lastCheckedAt)
+    : date.format(lastCheckedAt);
+  return `Última verificação em ${day} às ${time}`;
 }
