@@ -35,6 +35,8 @@
   // página sempre que eles mudam (por exemplo, depois de salvar um serviço).
   let services: ServiceView[] = $derived(data.services);
   let availability: Availability = $derived(data.availability);
+  // Lista do seletor, também atualizada pelo polling (painéis criados ou removidos em outra aba).
+  let dashboards: DashboardSummary[] = $derived(data.dashboards);
 
   let addDialog: ServiceDialog | undefined = $state();
   let editDialog: ServiceDialog | undefined = $state();
@@ -117,6 +119,8 @@
   // requisição falhar, a grade mantém o último estado e tenta de novo no próximo ciclo.
   onMount(() => {
     let inFlight = false;
+    // Ao sair do painel, a requisição em andamento é cancelada e a resposta ignorada.
+    const unmount = new AbortController();
     async function refresh() {
       if (inFlight || document.visibilityState !== 'visible') return;
       inFlight = true;
@@ -125,19 +129,25 @@
         // Prazo menor que o ciclo: uma requisição presa não congela o polling.
         const response = await fetch(`/api/services?dashboard=${data.dashboard.id}`, {
           cache: 'no-store',
-          signal: AbortSignal.timeout(POLL_MS - 1_000)
+          signal: AbortSignal.any([AbortSignal.timeout(POLL_MS - 1_000), unmount.signal])
         });
+        if (unmount.signal.aborted) return;
         // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou.
         if (response.status === 404) {
           await goto('/', { invalidateAll: true, replaceState: true });
           return;
         }
         if (!response.ok) return;
-        const body = (await response.json()) as { services: ServiceView[]; availability: Availability };
-        // Descarta a resposta se a página recarregou os dados enquanto ela vinha.
-        if (data.services === base) {
+        const body = (await response.json()) as {
+          services: ServiceView[];
+          availability: Availability;
+          dashboards: DashboardSummary[];
+        };
+        // Descarta a resposta se a página recarregou os dados (ou saiu do painel) enquanto ela vinha.
+        if (data.services === base && !unmount.signal.aborted) {
           services = body.services;
           availability = body.availability;
+          dashboards = body.dashboards;
         }
       } catch {
         // Sem conexão com o painel: tenta de novo no próximo ciclo.
@@ -148,6 +158,7 @@
     const timer = setInterval(refresh, POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      unmount.abort();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
@@ -175,7 +186,7 @@
 <TopBar
   {dashboardName}
   dashboardId={data.dashboard.id}
-  dashboards={data.dashboards}
+  {dashboards}
   admin={data.admin}
   {loginHref}
   onAddService={openAddDialog}
@@ -285,7 +296,7 @@
   <EditDashboardDialog
     bind:this={layoutDialog}
     {dashboardName}
-    canRemove={data.dashboards.length > 1}
+    canRemove={dashboards.length > 1}
     onremove={() => removeDashboardDialog?.open()}
     {loginHref}
     onpreview={(preview) => (layoutPreview = preview)}
