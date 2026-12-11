@@ -85,9 +85,11 @@
     onpreview(current());
   }
 
-  // Fechar sem salvar (Cancelar, ×, Esc ou clique fora) descarta a prévia.
+  // Ao fechar, a prévia sai: sem salvar (Cancelar, ×, Esc ou clique fora) volta à
+  // aparência salva; depois de salvar, a página usa a confirmada pelo servidor e,
+  // quando os dados recarregarem, a mais recente (inclusive de outra aba).
   function onclose() {
-    if (!saved) onpreview(undefined);
+    onpreview(undefined);
     const target = opener?.isConnected ? opener : fallbackFocus?.();
     target?.focus();
     opener = null;

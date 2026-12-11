@@ -147,6 +147,7 @@ describe('status ao vivo', () => {
     const page = loadPage();
     expect(body.services).toEqual(page.services);
     expect(body.dashboards).toEqual(page.dashboards);
+    expect(body.dashboard).toEqual(page.dashboard);
     expect(body.availability.end - body.availability.start).toBe(24 * 60 * 60_000);
     expect(body.availability.buckets).toHaveLength(page.availability.buckets.length);
   });
@@ -455,6 +456,29 @@ describe('temas e formato dos cartões', () => {
       }
     });
     expect(transformed).toBe('<html data-theme="obsidiana">');
+  });
+
+  it('o login usa o tema do painel de origem; as outras páginas, o do primeiro painel', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office);
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' }, true, 1);
+    async function themeOf(path: string) {
+      const request = new Request(`http://qg.test${path}`);
+      const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
+      let transformed = '';
+      await handle({
+        event,
+        resolve: async (_event, options) => {
+          transformed = (await options!.transformPageChunk!({ html: '%qg.theme%', done: true })) as string;
+          return new Response(transformed);
+        }
+      });
+      return transformed;
+    }
+    expect(await themeOf(`/login?next=%2Fpainel%2F${office}`)).toBe('mare');
+    expect(await themeOf('/login?next=%2Fpainel%2F999')).toBe('ambar');
+    expect(await themeOf('/login')).toBe('ambar');
+    expect(await themeOf('/inexistente')).toBe('ambar');
   });
 });
 

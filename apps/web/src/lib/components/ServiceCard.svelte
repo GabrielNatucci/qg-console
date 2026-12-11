@@ -278,29 +278,42 @@
   }
 
   /*
-   * Cartão quadrado: ícone, editar e seta no topo; nome e grupo; endereço; status
-   * embaixo. Cabeçalho e link viram parte da grade do cartão (display: contents),
-   * sem mudar a ordem de leitura.
+   * Cartão quadrado: ícone e editar no topo (a seta fica no canto); nome e grupo;
+   * endereço; status embaixo. O cabeçalho vira parte da grade do cartão
+   * (display: contents), sem mudar a ordem de leitura. O link continua com caixa
+   * própria, para receber o foco do teclado.
    */
   .card--square {
     display: grid;
-    grid-template-columns: auto 1fr auto auto;
+    grid-template-columns: auto 1fr auto;
     grid-template-rows: auto 1fr auto auto;
     grid-template-areas:
-      'icon . edit arrow'
-      'title title title title'
-      'host host host host'
-      'status status status status';
+      'icon . edit'
+      'title title title'
+      'link link link'
+      'status status status';
     align-items: start;
     gap: 0.375rem 0.375rem;
-    /* Quadrado no tamanho base; cresce quando o nome ocupa mais linhas. */
-    min-height: var(--qg-square-card-size);
+    /*
+     * Quadrado na largura da coluna (a célula da grade é um container); cresce
+     * quando o nome ocupa mais linhas, e os cartões da mesma linha ficam com a
+     * mesma altura.
+     */
+    flex: 1;
+    min-width: 0;
+    min-height: 100cqi;
     padding: 0.8125rem 0.875rem 0.75rem;
   }
 
-  .card--square .card__header,
-  .card--square .card__link {
+  .card--square .card__header {
     display: contents;
+  }
+
+  .card--square .card__link {
+    grid-area: link;
+    min-width: 0;
+    padding-top: 0.375rem;
+    border-top: 1px solid var(--qg-color-border);
   }
 
   .card--square .card__icon {
@@ -314,12 +327,14 @@
     grid-area: edit;
     width: 1.75rem;
     height: 1.75rem;
+    /* Espaço para a seta, no canto superior direito. */
+    margin-right: 1.25rem;
   }
 
   .card--square .card__arrow {
-    grid-area: arrow;
-    align-self: center;
-    padding-left: 0.25rem;
+    position: absolute;
+    top: 1.375rem;
+    right: 0.875rem;
   }
 
   .card--square .card__title {
@@ -336,10 +351,7 @@
   }
 
   .card--square .card__host {
-    grid-area: host;
     min-width: 0;
-    padding-top: 0.375rem;
-    border-top: 1px solid var(--qg-color-border);
     overflow: hidden;
     font-size: 0.6875rem;
     text-overflow: ellipsis;
