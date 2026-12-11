@@ -13,6 +13,17 @@ assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
 assert.doesNotMatch(html, /Bem-vindo ao QG Console!/, 'página de boas-vindas removida');
 
+const favicon = /<link rel="icon"[^>]* href="([^"]*\/qg-terminal-192\.png)"/;
+const brandIcon = /<img class="brand__mark" src="[^"]*\/qg-terminal-192\.png"/;
+
+const faviconPath = html.match(favicon);
+assert.ok(faviconPath, 'aba do painel usa o ícone QG Terminal');
+assert.match(html, brandIcon, 'barra do painel mostra o ícone QG Terminal');
+const icon = await fetch(new URL(faviconPath[1], response.url));
+assert.equal(icon.status, 200, 'arquivo do ícone deve responder 200');
+assert.equal(icon.headers.get('content-type'), 'image/png', 'ícone servido como PNG');
+await icon.arrayBuffer();
+
 const text = (fragment) =>
   fragment
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -99,7 +110,10 @@ assert.match(html, /<a[^>]*href="\/login"[^>]*>Entrar<\/a>/, 'visitante vê o li
 
 const loginPage = await fetch(new URL('/login', origin));
 assert.equal(loginPage.status, 200, 'GET /login deve responder 200');
-assert.match(await loginPage.text(), /type="password"/, 'formulário de login');
+const loginHtml = await loginPage.text();
+assert.match(loginHtml, /type="password"/, 'formulário de login');
+assert.match(loginHtml, favicon, 'aba do login usa o ícone QG Terminal');
+assert.match(loginHtml, brandIcon, 'login mostra o ícone QG Terminal');
 
 function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {}) {
   return fetch(new URL(path, origin), {

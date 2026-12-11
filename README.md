@@ -1,5 +1,7 @@
 # QG Console
 
+<img src="apps/web/static/qg-terminal-192.png" alt="Ícone do QG Console" width="96" height="96">
+
 Painel self-hosted para organizar, acessar e acompanhar os serviços da sua rede local. O projeto prevê painéis personalizáveis com atalhos, status de disponibilidade e widgets como relógio, clima e métricas do servidor.
 
 ## Stack escolhida
@@ -154,7 +156,7 @@ npm test
 
 O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. O worker e o web importam o `@qg/core` compilado, então rode `npm run build -w @qg/core` antes de testá-los isoladamente. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
 
-O smoke test valida a stack do Compose de pé, incluindo os cartões, o login e o cadastro de serviços (defina `QG_ADMIN_PASSWORD` com a senha do admin para testar a parte que exige login):
+O smoke test valida a stack do Compose de pé, incluindo o ícone, os cartões, o login e o cadastro de serviços (defina `QG_ADMIN_PASSWORD` com a senha do admin para testar a parte que exige login):
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml up --build --wait
@@ -181,6 +183,10 @@ compose.build.yaml      Sobrescrita para compilar a partir do código local
 A página inicial exibe o painel **Homelab** no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel** e **Configurações** só aparecem para o admin e continuam desabilitados até as issues que os implementam. Preferências, widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
+
+## Prévia do repositório
+
+A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png) está pronta para a prévia dos links do repositório. Para publicá-la, faça o upload nas configurações do repositório em **Settings → Social preview → Edit → Upload an image…**. [Documentação do GitHub sobre a prévia social](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview).
 
 ## CI/CD e imagens
 
