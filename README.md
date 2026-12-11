@@ -201,7 +201,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe o painel **Homelab** no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel** e **Configurações** só aparecem para o admin e continuam desabilitados até as issues que os implementam. Preferências, widgets e outros temas ficam para as próximas etapas.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; **Configurações** continua desabilitado até a issue que o implementa. Widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 

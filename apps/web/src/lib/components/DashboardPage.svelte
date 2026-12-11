@@ -9,6 +9,7 @@
   import TopBar from '$lib/components/TopBar.svelte';
   import { loginHref as buildLoginHref } from '$lib/login';
   import { takeServiceDraft } from '$lib/service-draft';
+  import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import type { Dashboard, DashboardSummary } from '@qg/core';
   import type { Availability } from '$lib/availability';
@@ -126,6 +127,11 @@
           cache: 'no-store',
           signal: AbortSignal.timeout(POLL_MS - 1_000)
         });
+        // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou.
+        if (response.status === 404) {
+          await goto('/', { invalidateAll: true, replaceState: true });
+          return;
+        }
         if (!response.ok) return;
         const body = (await response.json()) as { services: ServiceView[]; availability: Availability };
         // Descarta a resposta se a página recarregou os dados enquanto ela vinha.

@@ -42,7 +42,7 @@
     menuOpen = !menuOpen;
     if (!menuOpen) return;
     await tick();
-    menu?.querySelector<HTMLElement>('[aria-current="page"], a')?.focus();
+    (menu?.querySelector<HTMLElement>('[aria-current="page"]') ?? menu?.querySelector<HTMLElement>('a'))?.focus();
   }
 
   function closeMenu(returnFocus = false) {
@@ -109,7 +109,13 @@
                 class="menu__item"
                 href="/painel/{item.id}"
                 aria-current={item.id === dashboardId ? 'page' : undefined}
-                onclick={() => closeMenu()}
+                onclick={(event) => {
+                  // O painel já aberto não navega: só fecha a lista, com o foco de volta no seletor.
+                  if (item.id === dashboardId) {
+                    event.preventDefault();
+                    closeMenu(true);
+                  } else closeMenu();
+                }}
               >
                 <span class="menu__name">{item.name}</span>
                 {#if item.id === dashboardId}
