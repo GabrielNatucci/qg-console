@@ -328,6 +328,7 @@ describe('deleteService', () => {
 describe('grupos e ícones', () => {
   it('valida e normaliza grupo e ícone', () => {
     const base = { name: 'Jellyfin', url: 'http://jellyfin.lan' };
+    expect(validateServiceInput({ ...base, group: 'Novo grupo de mídia' })).toMatchObject({ ok: true });
     expect(validateServiceInput({ ...base, group: '  Mídia   em casa ', icon: 'media' })).toMatchObject({
       ok: true,
       value: { group: 'Mídia em casa', icon: 'media' }
@@ -347,7 +348,7 @@ describe('grupos e ícones', () => {
     });
     expect(validateServiceInput({ ...base, group: 'a\u0007b' })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
     // Nomes das opções fixas do filtro ficariam iguais a elas na lista.
-    for (const group of ['Sem grupo', ' sem  GRUPO ', 'Todos os grupos']) {
+    for (const group of ['Sem grupo', ' sem  GRUPO ', 'Todos os grupos', '＋ Novo grupo…', '+ novo grupo...', 'Novo grupo']) {
       expect(validateServiceInput({ ...base, group })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
     }
   });
