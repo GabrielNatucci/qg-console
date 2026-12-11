@@ -52,9 +52,11 @@ describe('ServiceCard', () => {
   });
 
   it('mostra a latência de um offline com resposta HTTP', () => {
-    expect(text(renderCard({ ...base, status: 'offline', latencyMs: 85, checkedAt: 1_000 }))).toContain(
-      'Status: Offline · 85 ms'
-    );
+    const html = renderCard({ ...base, status: 'offline', latencyMs: 85, checkedAt: 1_000 });
+    expect(text(html)).toContain('Status: Offline · 85 ms');
+    // Um HTTP 503 respondeu: a dica não pode dizer que o serviço não respondeu.
+    expect(html).toMatch(/class="status status--offline[^"]*" title="Falhou na última verificação\."/);
+    expect(html).not.toContain('Não respondeu');
   });
 
   it('explica o status desatualizado na dica', () => {

@@ -135,7 +135,10 @@
     line-height: 1.3;
   }
 
+  /* Fica acima do link que cobre o cartão, para o hover mostrar a dica (title). */
   .status {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: 0.3125rem;

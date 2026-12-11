@@ -14,7 +14,9 @@ export const STATUS_LABELS: Record<ServiceStatus, string> = {
 /** Explicação de cada status, exibida como dica no cartão. */
 export const STATUS_HINTS: Record<ServiceStatus, string> = {
   online: 'Respondeu na última verificação.',
-  offline: 'Não respondeu na última verificação.',
+  // Offline cobre falta de resposta e resposta com erro (HTTP 5xx): o texto não
+  // afirma qual dos dois, porque o resultado salvo não guarda o motivo.
+  offline: 'Falhou na última verificação.',
   pending: 'Ainda não foi verificado.',
   disabled: 'A verificação de disponibilidade está desligada.',
   stale: 'A última verificação é antiga. O worker pode estar parado.'
