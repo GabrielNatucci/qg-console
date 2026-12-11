@@ -105,6 +105,16 @@ services:
     network_mode: host
 ```
 
+## Saúde da rede
+
+Acima da grade, a faixa **Saúde da rede** resume os mesmos cartões e atualiza junto com eles:
+
+- **Online** e **Offline** contam só resultados recentes. Serviços **Pendentes**, **Desativados** e **Desatualizados** não entram nesses dois números e aparecem à parte, na linha "Fora da contagem";
+- **Cadastrados** é o total de serviços do painel;
+- "Última verificação às HH:MM" é o horário da checagem mais recente, no fuso do navegador (com a data, se não for de hoje).
+
+A faixa só aparece quando o painel tem serviços.
+
 ## Desenvolvimento com Docker
 
 ```sh
