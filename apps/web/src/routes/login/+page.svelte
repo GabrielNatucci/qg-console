@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { asset } from '$app/paths';
+  import BrandIcon from '$lib/components/BrandIcon.svelte';
   import type { PageProps } from './$types';
 
   let { form }: PageProps = $props();
@@ -19,7 +19,7 @@
 <main class="login">
   <div class="login__card">
     <a class="brand" href="/">
-      <img class="brand__mark" src={asset('/qg-terminal-192.png')} width="36" height="36" alt="" />
+      <BrandIcon />
       <span class="brand__name">QGos</span>
     </a>
 

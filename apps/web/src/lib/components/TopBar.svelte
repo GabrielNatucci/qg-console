@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { asset } from '$app/paths';
+  import BrandIcon from './BrandIcon.svelte';
 
   interface Props {
     dashboardName: string;
@@ -19,7 +19,7 @@
 <header class="topbar">
   <div class="topbar__inner">
     <div class="brand">
-      <img class="brand__mark" src={asset('/qg-terminal-192.png')} width="36" height="36" alt="" />
+      <BrandIcon />
       <span class="brand__name">QGos</span>
     </div>
 
