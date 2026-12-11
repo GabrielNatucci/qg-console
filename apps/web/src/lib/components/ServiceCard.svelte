@@ -294,8 +294,14 @@
       'status status status';
     align-items: start;
     gap: 0.375rem 0.375rem;
-    /* Quadrado na largura da coluna; cresce quando o nome ocupa mais linhas. */
-    aspect-ratio: 1;
+    /*
+     * Quadrado na largura da coluna (a célula da grade é um container); cresce
+     * quando o nome ocupa mais linhas, e os cartões da mesma linha ficam com a
+     * mesma altura.
+     */
+    flex: 1;
+    min-width: 0;
+    min-height: 100cqi;
     padding: 0.8125rem 0.875rem 0.75rem;
   }
 

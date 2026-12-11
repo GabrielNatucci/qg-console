@@ -402,6 +402,11 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--qg-square-card-size)), 1fr));
   }
 
+  .services--square > li {
+    display: flex;
+    container-type: inline-size;
+  }
+
   .services--square.services--compact {
     --qg-grid-column-gap: 0.625rem;
     --qg-grid-row-gap: 0.625rem;
