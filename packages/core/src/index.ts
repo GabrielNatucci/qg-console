@@ -3,9 +3,15 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export * from './auth.js';
+export * from './monitoring.js';
 export * from './services.js';
 
-export const migrations = ['001_services.sql', '002_admin_sessions.sql', '003_dashboards.sql'];
+export const migrations = [
+  '001_services.sql',
+  '002_admin_sessions.sql',
+  '003_dashboards.sql',
+  '004_monitoring.sql'
+];
 
 let database: DatabaseSync | undefined;
 

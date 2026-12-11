@@ -20,6 +20,10 @@ export interface Service {
   url: string;
   /** O worker verifica a disponibilidade deste serviço. */
   monitoring: boolean;
+  /** As checagens aceitam certificados TLS inválidos (por exemplo, autoassinados). */
+  ignoreTlsErrors: boolean;
+  /** Muda quando URL, monitoramento ou TLS mudam; invalida checagens em andamento. */
+  checkGeneration: number;
   /** Resultado da última checagem; `null` enquanto não houver checagem. */
   online: boolean | null;
   latencyMs: number | null;
@@ -31,9 +35,13 @@ export interface Service {
 export interface ServiceInput {
   name: string;
   url: string;
+  /** Verificar disponibilidade. No cadastro, o padrão é `true`; na edição, mantém o atual. */
+  monitoring?: boolean;
+  /** Ignorar erros de certificado. No cadastro, o padrão é `false`; na edição, mantém o atual. */
+  ignoreTlsErrors?: boolean;
 }
 
-export type ServiceField = keyof ServiceInput;
+export type ServiceField = 'name' | 'url';
 export type ServiceErrors = Partial<Record<ServiceField, string>>;
 
 export type ServiceValidation =
@@ -109,10 +117,20 @@ function validateUrl(raw: unknown): string | { error: string } {
  * Valida e normaliza os campos do formulário. O nome perde os espaços das pontas
  * e a URL é normalizada (por exemplo, `HTTP://Jellyfin.lan` vira `http://jellyfin.lan/`).
  */
-export function validateServiceInput(raw: { name?: unknown; url?: unknown }): ServiceValidation {
+export function validateServiceInput(raw: {
+  name?: unknown;
+  url?: unknown;
+  monitoring?: unknown;
+  ignoreTlsErrors?: unknown;
+}): ServiceValidation {
   const name = validateName(raw.name);
   const url = validateUrl(raw.url);
-  if (typeof name === 'string' && typeof url === 'string') return { ok: true, value: { name, url } };
+  if (typeof name === 'string' && typeof url === 'string') {
+    const value: ServiceInput = { name, url };
+    if (typeof raw.monitoring === 'boolean') value.monitoring = raw.monitoring;
+    if (typeof raw.ignoreTlsErrors === 'boolean') value.ignoreTlsErrors = raw.ignoreTlsErrors;
+    return { ok: true, value };
+  }
   const errors: ServiceErrors = {};
   if (typeof name !== 'string') errors.name = name.error;
   if (typeof url !== 'string') errors.url = url.error;
@@ -132,13 +150,15 @@ interface ServiceRow {
   name: string;
   url: string;
   monitoring: number;
+  ignore_tls_errors: number;
+  check_generation: number;
   online: number | null;
   latency_ms: number | null;
   checked_at: number | null;
 }
 
 const SERVICE_COLUMNS =
-  'id, dashboard_id, position, name, url, monitoring, online, latency_ms, checked_at';
+  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, online, latency_ms, checked_at';
 
 function toService(row: ServiceRow): Service {
   return {
@@ -148,6 +168,8 @@ function toService(row: ServiceRow): Service {
     name: row.name,
     url: row.url,
     monitoring: row.monitoring === 1,
+    ignoreTlsErrors: row.ignore_tls_errors === 1,
+    checkGeneration: row.check_generation,
     online: row.online === null ? null : row.online === 1,
     latencyMs: row.latency_ms,
     checkedAt: row.checked_at
@@ -182,26 +204,51 @@ export function getService(database: DatabaseSync, id: number): Service | undefi
  * se os campos forem inválidos.
  */
 export function createService(database: DatabaseSync, dashboardId: number, input: ServiceInput): Service {
-  const { name, url } = assertValid(input);
+  const { name, url, monitoring = true, ignoreTlsErrors = false } = assertValid(input);
   const row = database
     .prepare(
-      `INSERT INTO services (dashboard_id, position, name, url)
-       SELECT ?, coalesce(max(position) + 1, 0), ?, ? FROM services WHERE dashboard_id = ?
+      `INSERT INTO services (dashboard_id, position, name, url, monitoring, ignore_tls_errors)
+       SELECT ?, coalesce(max(position) + 1, 0), ?, ?, ?, ? FROM services WHERE dashboard_id = ?
        RETURNING ${SERVICE_COLUMNS}`
     )
-    .get(dashboardId, name, url, dashboardId) as unknown as ServiceRow;
+    .get(dashboardId, name, url, Number(monitoring), Number(ignoreTlsErrors), dashboardId) as unknown as ServiceRow;
   return toService(row);
 }
 
+// No UPDATE, as expressões leem os valores antigos da linha.
+const CHECK_INVALIDATED =
+  '(url IS NOT :url OR monitoring IS NOT coalesce(:monitoring, monitoring) OR ignore_tls_errors IS NOT coalesce(:tls, ignore_tls_errors))';
+
 /**
- * Altera nome e URL de um serviço. Devolve o serviço atualizado ou `undefined`
- * se ele não existir. Lança `ServiceValidationError` se os campos forem inválidos.
+ * Altera um serviço. Devolve o serviço atualizado ou `undefined` se ele não
+ * existir. Lança `ServiceValidationError` se os campos forem inválidos.
+ *
+ * Mudar a URL, o monitoramento ou a opção de TLS apaga o último resultado e
+ * avança a geração, para que respostas de checagens ainda em voo sejam descartadas.
  */
 export function updateService(database: DatabaseSync, id: number, input: ServiceInput): Service | undefined {
-  const { name, url } = assertValid(input);
+  const { name, url, monitoring, ignoreTlsErrors } = assertValid(input);
   const row = database
-    .prepare(`UPDATE services SET name = ?, url = ? WHERE id = ? RETURNING ${SERVICE_COLUMNS}`)
-    .get(name, url, id) as ServiceRow | undefined;
+    .prepare(
+      `UPDATE services SET
+         name = :name,
+         url = :url,
+         monitoring = coalesce(:monitoring, monitoring),
+         ignore_tls_errors = coalesce(:tls, ignore_tls_errors),
+         check_generation = check_generation + ${CHECK_INVALIDATED},
+         online = iif(${CHECK_INVALIDATED}, NULL, online),
+         latency_ms = iif(${CHECK_INVALIDATED}, NULL, latency_ms),
+         checked_at = iif(${CHECK_INVALIDATED}, NULL, checked_at)
+       WHERE id = :id
+       RETURNING ${SERVICE_COLUMNS}`
+    )
+    .get({
+      id,
+      name,
+      url,
+      monitoring: monitoring === undefined ? null : Number(monitoring),
+      tls: ignoreTlsErrors === undefined ? null : Number(ignoreTlsErrors)
+    }) as ServiceRow | undefined;
   return row && toService(row);
 }
 

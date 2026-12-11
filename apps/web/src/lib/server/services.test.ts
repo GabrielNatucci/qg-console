@@ -1,10 +1,20 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeDatabase, createService, createSession, getDatabase, getService, listServices } from '@qg/core';
+import {
+  closeDatabase,
+  createService,
+  createSession,
+  getDatabase,
+  getService,
+  listServices,
+  recordCheck,
+  setWorkerStatus
+} from '@qg/core';
 import { isActionFailure } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../../hooks.server';
+import { GET as getServices } from '../../routes/api/services/+server';
 import { actions, load } from '../../routes/+page.server';
 import type { ServiceView } from '$lib/service-view';
 import { SESSION_COOKIE } from './security';
@@ -25,6 +35,8 @@ afterEach(() => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = any;
+
+const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false };
 
 function addService(fields: Record<string, string>, admin = true) {
   const request = formRequest('/?/addService', fields);
@@ -54,8 +66,8 @@ describe('addService', () => {
     expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan:8096' })).toEqual({ saved: 1 });
     await addService({ name: 'Pi-hole', url: 'http://pihole.lan/admin/' });
     expect(loadPage().services).toEqual([
-      { id: 1, name: 'Jellyfin', url: 'http://jellyfin.lan:8096/', host: 'jellyfin.lan:8096', status: 'pending' },
-      { id: 2, name: 'Pi-hole', url: 'http://pihole.lan/admin/', host: 'pihole.lan/admin', status: 'pending' }
+      { id: 1, name: 'Jellyfin', url: 'http://jellyfin.lan:8096/', host: 'jellyfin.lan:8096', status: 'pending', ...unchecked },
+      { id: 2, name: 'Pi-hole', url: 'http://pihole.lan/admin/', host: 'pihole.lan/admin', status: 'pending', ...unchecked }
     ]);
   });
 
@@ -84,6 +96,56 @@ describe('addService', () => {
   });
 });
 
+describe('status ao vivo', () => {
+  it('calcula online, offline, pendente, desativado e desatualizado', () => {
+    const database = getDatabase();
+    const now = Date.now();
+    setWorkerStatus(database, { intervalMs: 5_000, timeoutMs: 1_000, startedAt: now });
+    const ids = ['Online', 'Offline', 'Antigo', 'Novo'].map(
+      (name) => createService(database, 1, { name, url: `http://${name.toLowerCase()}.lan` }).id
+    );
+    createService(database, 1, { name: 'Desligado', url: 'http://desligado.lan', monitoring: false });
+    recordCheck(database, { id: ids[0], generation: 0, online: true, latencyMs: 9, checkedAt: now - 1_000 });
+    recordCheck(database, { id: ids[1], generation: 0, online: false, latencyMs: 85, checkedAt: now - 1_000 });
+    // Mais velho que 3 intervalos + timeout (16 s).
+    recordCheck(database, { id: ids[2], generation: 0, online: true, latencyMs: 9, checkedAt: now - 17_000 });
+
+    expect(loadPage().services.map(({ name, status, latencyMs }) => [name, status, latencyMs])).toEqual([
+      ['Online', 'online', 9],
+      ['Offline', 'offline', 85],
+      ['Antigo', 'stale', null],
+      ['Novo', 'pending', null],
+      ['Desligado', 'disabled', null]
+    ]);
+  });
+
+  it('o endpoint de polling devolve os mesmos serviços, sem cache', async () => {
+    createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
+    const response = await getServices({} as AnyEvent);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ services: loadPage().services });
+  });
+
+  it('cadastra com as opções do formulário', async () => {
+    await addService({ name: 'NAS', url: 'https://nas.lan', options: '1', ignoreTlsErrors: 'on' });
+    expect(getService(getDatabase(), 1)).toMatchObject({ monitoring: false, ignoreTlsErrors: true });
+  });
+
+  it('sem o campo options, cadastra com os padrões', async () => {
+    await addService({ name: 'NAS', url: 'https://nas.lan' });
+    expect(getService(getDatabase(), 1)).toMatchObject({ monitoring: true, ignoreTlsErrors: false });
+  });
+
+  it('editar com o monitoramento desmarcado desliga e apaga o resultado', async () => {
+    const database = getDatabase();
+    const service = createService(database, 1, { name: 'NAS', url: 'http://nas.lan' });
+    recordCheck(database, { id: service.id, generation: 0, online: true, latencyMs: 3, checkedAt: Date.now() });
+    await runAction('updateService', { id: String(service.id), name: 'NAS', url: 'http://nas.lan', options: '1' });
+    expect(getService(database, service.id)).toMatchObject({ monitoring: false, online: null, checkGeneration: 1 });
+    expect(loadPage().services[0].status).toBe('disabled');
+  });
+});
+
 describe('updateService', () => {
   it('altera nome e URL e o cartão reflete a mudança', async () => {
     const service = createService(getDatabase(), 1, { name: 'Jellyfin', url: 'http://jellyfin.lan' });
@@ -94,7 +156,7 @@ describe('updateService', () => {
     });
     expect(result).toEqual({ saved: service.id });
     expect(loadPage().services).toEqual([
-      { id: service.id, name: 'Jellyfin 4K', url: 'https://jellyfin.lan:8920/', host: 'jellyfin.lan:8920', status: 'pending' }
+      { id: service.id, name: 'Jellyfin 4K', url: 'https://jellyfin.lan:8920/', host: 'jellyfin.lan:8920', status: 'pending', ...unchecked }
     ]);
   });
 

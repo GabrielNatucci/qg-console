@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { STATUS_LABELS, type ServiceView } from '$lib/service-view';
+  import { onMount } from 'svelte';
+  import { STATUS_HINTS, STATUS_LABELS, type ServiceView } from '$lib/service-view';
 
   interface Props {
     service: ServiceView;
@@ -12,6 +13,21 @@
   const tints = ['lavender', 'sky', 'mint'] as const;
 
   const statusLabel = $derived(STATUS_LABELS[service.status]);
+  // O horário usa o fuso do navegador, então só entra na dica depois de montar
+  // (no servidor, o fuso é o do container).
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+
+  const statusHint = $derived.by(() => {
+    const hint = STATUS_HINTS[service.status];
+    if (!mounted || service.checkedAt === null || service.status === 'pending' || service.status === 'disabled') {
+      return hint;
+    }
+    const time = new Date(service.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `${hint} Última verificação às ${time}.`;
+  });
   // Até existir o catálogo de ícones, o cartão mostra a inicial do nome.
   const initial = $derived(([...service.name][0] ?? '?').toLocaleUpperCase('pt-BR'));
   const tint = $derived(tints[service.id % tints.length]);
@@ -23,10 +39,13 @@
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
     </div>
-    <p class="status status--{service.status}">
+    <p class="status status--{service.status}" title={statusHint}>
       <span class="status__dot" aria-hidden="true"></span>
       <span class="visually-hidden">Status:</span>
       {statusLabel}
+      {#if service.latencyMs !== null}
+        <span class="status__latency">· {service.latencyMs} ms</span>
+      {/if}
     </p>
     {#if onedit}
       <button
@@ -116,7 +135,10 @@
     line-height: 1.3;
   }
 
+  /* Fica acima do link que cobre o cartão, para o hover mostrar a dica (title). */
   .status {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: 0.3125rem;
@@ -135,8 +157,18 @@
     color: var(--qg-color-status-offline);
   }
 
-  .status--pending {
+  .status--pending,
+  .status--disabled {
     color: var(--qg-color-text-muted);
+  }
+
+  .status--stale {
+    color: var(--qg-color-status-stale);
+  }
+
+  .status__latency {
+    font-weight: var(--qg-weight-medium);
+    white-space: nowrap;
   }
 
   .status__dot {
@@ -146,9 +178,19 @@
     background: currentColor;
   }
 
-  /* Sem resultado ainda: anel vazado em vez do ponto cheio. */
+  /* Formas diferentes além da cor: anel (sem resultado), traço (desligado), anel tracejado (antigo). */
   .status--pending .status__dot {
     border: 1.5px solid currentColor;
+    background: none;
+  }
+
+  .status--disabled .status__dot {
+    height: 2px;
+    border-radius: 1px;
+  }
+
+  .status--stale .status__dot {
+    border: 1.5px dashed currentColor;
     background: none;
   }
 

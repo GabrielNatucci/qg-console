@@ -37,7 +37,7 @@
     keepDraft = false
   }: Props = $props();
 
-  const emptyValues: ServiceFormValues = { name: '', url: '' };
+  const emptyValues: ServiceFormValues = { name: '', url: '', monitoring: true, ignoreTlsErrors: false };
 
   let dialog: HTMLDialogElement | undefined = $state();
   let form: HTMLFormElement | undefined = $state();
@@ -224,6 +224,8 @@
       {#if edited}
         <input type="hidden" name="id" value={edited.id} />
       {/if}
+      <!-- Indica ao servidor que as opções abaixo estavam no formulário (checkbox desmarcado não é enviado). -->
+      <input type="hidden" name="options" value="1" />
       <div class="qg-field">
         <label class="qg-field__label" for="{id}-name">Nome do serviço</label>
         <input
@@ -272,6 +274,32 @@
           <p id="{id}-url-hint" class="qg-field__hint">Endereço com http:// ou https://.</p>
         {/if}
       </div>
+
+      <fieldset class="qg-options">
+        <legend class="visually-hidden">Monitoramento</legend>
+        <label class="qg-option qg-option--switch">
+          <span class="qg-option__text">
+            <span class="qg-option__title">Verificar disponibilidade</span>
+            <span class="qg-option__hint">Exibe o status online ou offline no cartão.</span>
+          </span>
+          <input
+            class="qg-switch"
+            type="checkbox"
+            role="switch"
+            name="monitoring"
+            bind:checked={values.monitoring}
+          />
+        </label>
+        <label class="qg-option">
+          <input class="qg-checkbox" type="checkbox" name="ignoreTlsErrors" bind:checked={values.ignoreTlsErrors} />
+          <span class="qg-option__text">
+            <span class="qg-option__title qg-option__title--small">Ignorar erros de certificado</span>
+            <span class="qg-option__hint">
+              Para serviços HTTPS com certificado autoassinado. A identidade do servidor deixa de ser conferida.
+            </span>
+          </span>
+        </label>
+      </fieldset>
 
       {#if notice}
         <p class="qg-dialog__notice" role="status">{notice}</p>

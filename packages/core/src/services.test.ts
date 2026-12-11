@@ -68,6 +68,8 @@ describe('migração 003', () => {
           name: 'Jellyfin',
           url: 'http://jellyfin.lan:8096/',
           monitoring: false,
+          ignoreTlsErrors: false,
+          checkGeneration: 0,
           online: null,
           latencyMs: null,
           checkedAt: null
@@ -79,6 +81,8 @@ describe('migração 003', () => {
           name: 'Grafana',
           url: 'http://grafana.lan:3000/',
           monitoring: true,
+          ignoreTlsErrors: false,
+          checkGeneration: 0,
           online: true,
           latencyMs: 12,
           checkedAt: 1_000
@@ -256,7 +260,8 @@ describe('updateService', () => {
     createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan:8096' });
     const grafana = createService(database, 1, { name: 'Grafana', url: 'http://grafana.lan:3000' });
     const updated = updateService(database, grafana.id, { name: ' Grafana 2 ', url: 'HTTPS://grafana.lan' });
-    expect(updated).toEqual({ ...grafana, name: 'Grafana 2', url: 'https://grafana.lan/' });
+    // A URL mudou: a geração avança (veja os testes de monitoramento).
+    expect(updated).toEqual({ ...grafana, name: 'Grafana 2', url: 'https://grafana.lan/', checkGeneration: 1 });
     database.close();
 
     const reopened = openDatabase(path);

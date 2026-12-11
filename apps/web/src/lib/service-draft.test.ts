@@ -16,23 +16,35 @@ afterEach(() => {
 
 describe('rascunho de serviço', () => {
   it('guarda e devolve uma vez o rascunho de cadastro', () => {
-    saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan' } });
-    expect(takeServiceDraft()).toEqual({ values: { name: 'NAS', url: 'http://nas.lan' } });
+    saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false } });
+    expect(takeServiceDraft()).toEqual({ values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false } });
     expect(takeServiceDraft()).toBeUndefined();
   });
 
   it('o rascunho mais recente substitui o anterior, de cadastro ou de edição', () => {
-    saveServiceDraft({ values: { name: 'Novo', url: 'http://novo.lan' } });
-    saveServiceDraft({ values: { name: 'Editado', url: 'http://x.lan' }, service: { id: 3, name: 'X' } });
+    saveServiceDraft({ values: { name: 'Novo', url: 'http://novo.lan', monitoring: true, ignoreTlsErrors: false } });
+    saveServiceDraft({ values: { name: 'Editado', url: 'http://x.lan', monitoring: true, ignoreTlsErrors: false }, service: { id: 3, name: 'X' } });
     expect(takeServiceDraft()).toEqual({
-      values: { name: 'Editado', url: 'http://x.lan' },
+      values: { name: 'Editado', url: 'http://x.lan', monitoring: true, ignoreTlsErrors: false },
       service: { id: 3, name: 'X' }
     });
     expect(takeServiceDraft()).toBeUndefined();
   });
 
+  it('rascunho antigo, sem as opções, usa os padrões', () => {
+    sessionStorage.setItem('qg:draft:service', JSON.stringify({ values: { name: 'NAS', url: 'http://nas.lan' } }));
+    expect(takeServiceDraft()).toEqual({
+      values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false }
+    });
+  });
+
+  it('guarda as opções de monitoramento', () => {
+    saveServiceDraft({ values: { name: 'NAS', url: 'https://nas.lan', monitoring: false, ignoreTlsErrors: true } });
+    expect(takeServiceDraft()?.values).toMatchObject({ monitoring: false, ignoreTlsErrors: true });
+  });
+
   it('apaga o rascunho', () => {
-    saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan' } });
+    saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false } });
     clearServiceDraft();
     expect(takeServiceDraft()).toBeUndefined();
   });
@@ -51,7 +63,7 @@ describe('rascunho de serviço', () => {
       },
       removeItem: () => {}
     });
-    expect(() => saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan' } })).not.toThrow();
+    expect(() => saveServiceDraft({ values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false } })).not.toThrow();
     expect(takeServiceDraft()).toBeUndefined();
   });
 });
