@@ -1,21 +1,25 @@
 <script lang="ts">
-  import type { Service } from '$lib/mock-services';
+  import { STATUS_LABELS, type ServiceView } from '$lib/service-view';
 
   interface Props {
-    service: Service;
+    service: ServiceView;
   }
 
   let { service }: Props = $props();
 
-  const statusLabel = $derived(service.status === 'online' ? 'Online' : 'Offline');
+  const tints = ['lavender', 'sky', 'mint'] as const;
+
+  const statusLabel = $derived(STATUS_LABELS[service.status]);
+  // Até existir o catálogo de ícones, o cartão mostra a inicial do nome.
+  const initial = $derived(([...service.name][0] ?? '?').toLocaleUpperCase('pt-BR'));
+  const tint = $derived(tints[service.id % tints.length]);
 </script>
 
 <article class="card" aria-labelledby="service-{service.id}">
   <div class="card__header">
-    <span class="card__icon card__icon--{service.iconTint}" aria-hidden="true">{service.icon}</span>
+    <span class="card__icon card__icon--{tint}" aria-hidden="true">{initial}</span>
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
-      <p class="card__group">{service.group}</p>
     </div>
     <p class="status status--{service.status}">
       <span class="status__dot" aria-hidden="true"></span>
@@ -96,12 +100,6 @@
     line-height: 1.3;
   }
 
-  .card__group {
-    color: var(--qg-color-text-muted);
-    font-size: var(--qg-text-xs);
-    font-weight: var(--qg-weight-medium);
-  }
-
   .status {
     display: inline-flex;
     align-items: center;
@@ -121,11 +119,21 @@
     color: var(--qg-color-status-offline);
   }
 
+  .status--pending {
+    color: var(--qg-color-text-muted);
+  }
+
   .status__dot {
     width: 0.4375rem;
     height: 0.4375rem;
     border-radius: 50%;
     background: currentColor;
+  }
+
+  /* Sem resultado ainda: anel vazado em vez do ponto cheio. */
+  .status--pending .status__dot {
+    border: 1.5px solid currentColor;
+    background: none;
   }
 
   .card__link {

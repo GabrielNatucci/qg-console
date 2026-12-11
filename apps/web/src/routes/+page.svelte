@@ -1,19 +1,33 @@
 <script lang="ts">
   import ServiceCard from '$lib/components/ServiceCard.svelte';
+  import ServiceDialog from '$lib/components/ServiceDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
-  import { mockServices } from '$lib/mock-services';
+  import { onMount } from 'svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
-  const dashboardName = 'Homelab';
+  let addDialog: ServiceDialog | undefined = $state();
+
+  const dashboardName = $derived(data.dashboard.name);
+
+  function openAddDialog() {
+    addDialog?.open();
+  }
+
+  const addButton = () => document.getElementById('add-service-button');
+
+  // Depois de entrar de novo, retoma o cadastro interrompido pela sessão expirada.
+  onMount(() => {
+    if (data.admin) addDialog?.restoreDraft();
+  });
 </script>
 
 <svelte:head>
   <title>{dashboardName} · QG Console</title>
 </svelte:head>
 
-<TopBar {dashboardName} admin={data.admin} />
+<TopBar {dashboardName} admin={data.admin} onAddService={openAddDialog} />
 
 <main class="page">
   <header class="page__header">
@@ -23,13 +37,40 @@
 
   <section aria-labelledby="services-heading">
     <h2 id="services-heading" class="visually-hidden">Serviços</h2>
-    <ul class="services" role="list">
-      {#each mockServices as service (service.id)}
-        <li><ServiceCard {service} /></li>
-      {/each}
-    </ul>
+    {#if data.services.length > 0}
+      <ul class="services" role="list">
+        {#each data.services as service (service.id)}
+          <li><ServiceCard {service} /></li>
+        {/each}
+      </ul>
+    {:else}
+      <div class="empty">
+        <p class="empty__title">Nenhum serviço cadastrado</p>
+        {#if data.admin}
+          <p class="empty__text">Cadastre o primeiro serviço para criar um atalho na grade.</p>
+          <button type="button" class="empty__action" onclick={openAddDialog}>
+            <span aria-hidden="true">＋</span> Adicionar serviço
+          </button>
+        {:else}
+          <p class="empty__text">
+            <a href="/login">Entre como admin</a> para cadastrar o primeiro serviço.
+          </p>
+        {/if}
+      </div>
+    {/if}
   </section>
 </main>
+
+{#if data.admin}
+  <ServiceDialog
+    bind:this={addDialog}
+    action="?/addService"
+    heading="Adicionar serviço"
+    description="Crie um atalho para um serviço da sua rede local."
+    fallbackFocus={addButton}
+    draftKey="qg:draft:add-service"
+  />
+{/if}
 
 <style>
   .page {
@@ -66,5 +107,46 @@
   .services > li {
     display: grid;
     min-width: 0;
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--qg-space-2);
+    padding: 3rem var(--qg-space-4);
+    border: 1px dashed var(--qg-color-border);
+    border-radius: var(--qg-radius-lg);
+    background: var(--qg-color-surface);
+    text-align: center;
+  }
+
+  .empty__title {
+    font-size: 1.125rem;
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .empty__text {
+    color: var(--qg-color-text-muted);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .empty__text a {
+    color: var(--qg-color-accent);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .empty__action {
+    margin-top: var(--qg-space-3);
+    min-height: 2.625rem;
+    padding: 0 var(--qg-space-4);
+    border: 1px solid var(--qg-color-accent);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-accent);
+    color: var(--qg-color-on-accent);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-bold);
+    cursor: pointer;
   }
 </style>

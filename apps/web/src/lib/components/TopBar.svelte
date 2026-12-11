@@ -3,9 +3,11 @@
     dashboardName: string;
     /** Há uma sessão de admin: mostra as ações de edição e o botão Sair. */
     admin: boolean;
+    /** Abre o modal de cadastro. Sem ele, o botão fica desabilitado. */
+    onAddService?: () => void;
   }
 
-  let { dashboardName, admin }: Props = $props();
+  let { dashboardName, admin, onAddService }: Props = $props();
 
   const comingSoon = 'Disponível em breve';
 </script>
@@ -43,11 +45,14 @@
           </svg>
         </button>
         <button
+          id="add-service-button"
           type="button"
-          class="icon-button icon-button--primary"
-          disabled
-          title={comingSoon}
+          class="icon-button icon-button--primary icon-button--active"
+          disabled={!onAddService}
+          title={onAddService ? 'Adicionar serviço' : comingSoon}
           aria-label="Adicionar serviço"
+          aria-haspopup="dialog"
+          onclick={onAddService}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M7 1v12M1 7h12" />
@@ -196,9 +201,13 @@
     cursor: pointer;
   }
 
-  .icon-button--active:hover {
+  .icon-button--active:hover:not(:disabled) {
     border-color: var(--qg-color-accent);
     color: var(--qg-color-accent);
+  }
+
+  .icon-button--primary.icon-button--active:hover:not(:disabled) {
+    background: var(--qg-color-on-accent);
   }
 
   .login-link {

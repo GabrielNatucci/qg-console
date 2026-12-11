@@ -1,0 +1,205 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+/** Tamanho máximo do nome de um serviço, em caracteres. */
+export const MAX_SERVICE_NAME_LENGTH = 60;
+
+/** Tamanho máximo da URL de um serviço, em caracteres. */
+export const MAX_SERVICE_URL_LENGTH = 2048;
+
+export interface Dashboard {
+  id: number;
+  name: string;
+}
+
+export interface Service {
+  id: number;
+  dashboardId: number;
+  /** Posição na grade do painel, a partir de 0. */
+  position: number;
+  name: string;
+  url: string;
+  /** O worker verifica a disponibilidade deste serviço. */
+  monitoring: boolean;
+  /** Resultado da última checagem; `null` enquanto não houver checagem. */
+  online: boolean | null;
+  latencyMs: number | null;
+  /** Horário da última checagem, em milissegundos desde a época Unix. */
+  checkedAt: number | null;
+}
+
+/** Campos que o admin preenche no formulário de serviço. */
+export interface ServiceInput {
+  name: string;
+  url: string;
+}
+
+export type ServiceField = keyof ServiceInput;
+export type ServiceErrors = Partial<Record<ServiceField, string>>;
+
+export type ServiceValidation =
+  | { ok: true; value: ServiceInput }
+  | { ok: false; errors: ServiceErrors };
+
+/** Dados recusados pela validação, com uma mensagem por campo. */
+export class ServiceValidationError extends Error {
+  constructor(readonly errors: ServiceErrors) {
+    super(Object.values(errors).join(' '));
+    this.name = 'ServiceValidationError';
+  }
+}
+
+// Quebras de linha e outros caracteres de controle.
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
+const HAS_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i;
+// Barras a mais depois do esquema (`http:///host`), que o parser corrigiria em silêncio.
+const EXTRA_SLASHES = /^[a-z][a-z\d+.-]*:\/\/[/\\]/i;
+
+function validateName(raw: unknown): string | { error: string } {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name === '') return { error: 'Informe o nome do serviço.' };
+  if ([...name].length > MAX_SERVICE_NAME_LENGTH) {
+    return { error: `O nome pode ter no máximo ${MAX_SERVICE_NAME_LENGTH} caracteres.` };
+  }
+  if (CONTROL_CHARACTERS.test(name)) {
+    return { error: 'O nome não pode ter quebras de linha nem caracteres de controle.' };
+  }
+  return name;
+}
+
+function validateUrl(raw: unknown): string | { error: string } {
+  const url = typeof raw === 'string' ? raw.trim() : '';
+  if (url === '') return { error: 'Informe a URL do serviço.' };
+  if (url.length > MAX_SERVICE_URL_LENGTH) {
+    return { error: `A URL pode ter no máximo ${MAX_SERVICE_URL_LENGTH} caracteres.` };
+  }
+  if (!HAS_SCHEME.test(url)) {
+    return { error: 'Comece a URL com http:// ou https://, por exemplo http://192.168.1.50:8096.' };
+  }
+  if (CONTROL_CHARACTERS.test(url)) {
+    return { error: 'A URL não pode ter tabulações, quebras de linha nem caracteres de controle.' };
+  }
+  if (url.includes('\\')) {
+    return { error: 'URL inválida: use / em vez de \\ no endereço.' };
+  }
+  if (EXTRA_SLASHES.test(url)) {
+    return { error: 'URL inválida: há barras a mais depois de http:// ou https://.' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { error: 'URL inválida. Confira o endereço, por exemplo http://192.168.1.50:8096.' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { error: 'Use uma URL http:// ou https://.' };
+  }
+  if (parsed.hostname === '') {
+    return { error: 'Informe o endereço do serviço depois de http:// ou https://.' };
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    return { error: 'Não coloque usuário e senha na URL.' };
+  }
+  if (parsed.href.length > MAX_SERVICE_URL_LENGTH) {
+    return { error: `A URL pode ter no máximo ${MAX_SERVICE_URL_LENGTH} caracteres.` };
+  }
+  return parsed.href;
+}
+
+/**
+ * Valida e normaliza os campos do formulário. O nome perde os espaços das pontas
+ * e a URL é normalizada (por exemplo, `HTTP://Jellyfin.lan` vira `http://jellyfin.lan/`).
+ */
+export function validateServiceInput(raw: { name?: unknown; url?: unknown }): ServiceValidation {
+  const name = validateName(raw.name);
+  const url = validateUrl(raw.url);
+  if (typeof name === 'string' && typeof url === 'string') return { ok: true, value: { name, url } };
+  const errors: ServiceErrors = {};
+  if (typeof name !== 'string') errors.name = name.error;
+  if (typeof url !== 'string') errors.url = url.error;
+  return { ok: false, errors };
+}
+
+function assertValid(input: ServiceInput) {
+  const result = validateServiceInput(input);
+  if (!result.ok) throw new ServiceValidationError(result.errors);
+  return result.value;
+}
+
+interface ServiceRow {
+  id: number;
+  dashboard_id: number;
+  position: number;
+  name: string;
+  url: string;
+  monitoring: number;
+  online: number | null;
+  latency_ms: number | null;
+  checked_at: number | null;
+}
+
+const SERVICE_COLUMNS =
+  'id, dashboard_id, position, name, url, monitoring, online, latency_ms, checked_at';
+
+function toService(row: ServiceRow): Service {
+  return {
+    id: row.id,
+    dashboardId: row.dashboard_id,
+    position: row.position,
+    name: row.name,
+    url: row.url,
+    monitoring: row.monitoring === 1,
+    online: row.online === null ? null : row.online === 1,
+    latencyMs: row.latency_ms,
+    checkedAt: row.checked_at
+  };
+}
+
+/** Painel aberto por padrão: o primeiro na ordem dos painéis. */
+export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefined {
+  const row = database
+    .prepare('SELECT id, name FROM dashboards ORDER BY position, id LIMIT 1')
+    .get() as Dashboard | undefined;
+  return row && { id: row.id, name: row.name };
+}
+
+/** Serviços de um painel, na ordem da grade. */
+export function listServices(database: DatabaseSync, dashboardId: number): Service[] {
+  const rows = database
+    .prepare(`SELECT ${SERVICE_COLUMNS} FROM services WHERE dashboard_id = ? ORDER BY position, id`)
+    .all(dashboardId) as unknown as ServiceRow[];
+  return rows.map(toService);
+}
+
+export function getService(database: DatabaseSync, id: number): Service | undefined {
+  const row = database.prepare(`SELECT ${SERVICE_COLUMNS} FROM services WHERE id = ?`).get(id) as
+    | ServiceRow
+    | undefined;
+  return row && toService(row);
+}
+
+/**
+ * Cadastra um serviço no fim da grade do painel. Lança `ServiceValidationError`
+ * se os campos forem inválidos.
+ */
+export function createService(database: DatabaseSync, dashboardId: number, input: ServiceInput): Service {
+  const { name, url } = assertValid(input);
+  const row = database
+    .prepare(
+      `INSERT INTO services (dashboard_id, position, name, url)
+       SELECT ?, coalesce(max(position) + 1, 0), ?, ? FROM services WHERE dashboard_id = ?
+       RETURNING ${SERVICE_COLUMNS}`
+    )
+    .get(dashboardId, name, url, dashboardId) as unknown as ServiceRow;
+  return toService(row);
+}
+
+/** Endereço curto exibido no cartão: host e caminho, sem esquema nem barra final. */
+export function displayHost(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '');
+    return `${parsed.host}${path}`;
+  } catch {
+    return url;
+  }
+}
