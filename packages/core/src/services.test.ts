@@ -43,7 +43,7 @@ describe('migração 003', () => {
   it('cria o painel padrão Homelab', () => {
     const database = openDatabase(path);
     try {
-      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab' });
+      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab', layout: { columns: 3, density: 'comfortable' } });
     } finally {
       database.close();
     }

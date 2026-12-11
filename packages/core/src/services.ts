@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { DashboardLayout, Density } from './layout.js';
 
 /** Tamanho máximo do nome de um serviço, em caracteres. */
 export const MAX_SERVICE_NAME_LENGTH = 60;
@@ -9,6 +10,8 @@ export const MAX_SERVICE_URL_LENGTH = 2048;
 export interface Dashboard {
   id: number;
   name: string;
+  /** Colunas e densidade da grade. */
+  layout: DashboardLayout;
 }
 
 export interface Service {
@@ -179,9 +182,9 @@ function toService(row: ServiceRow): Service {
 /** Painel aberto por padrão: o primeiro na ordem dos painéis. */
 export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefined {
   const row = database
-    .prepare('SELECT id, name FROM dashboards ORDER BY position, id LIMIT 1')
-    .get() as Dashboard | undefined;
-  return row && { id: row.id, name: row.name };
+    .prepare('SELECT id, name, grid_columns, density FROM dashboards ORDER BY position, id LIMIT 1')
+    .get() as { id: number; name: string; grid_columns: number; density: Density } | undefined;
+  return row && { id: row.id, name: row.name, layout: { columns: row.grid_columns, density: row.density } };
 }
 
 /** Serviços de um painel, na ordem da grade. */

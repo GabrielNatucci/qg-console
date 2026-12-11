@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDashboardDialog from '$lib/components/EditDashboardDialog.svelte';
   import NetworkHealth from '$lib/components/NetworkHealth.svelte';
   import RemoveServiceDialog from '$lib/components/RemoveServiceDialog.svelte';
   import ServiceCard from '$lib/components/ServiceCard.svelte';
@@ -7,6 +8,7 @@
   import { takeServiceDraft } from '$lib/service-draft';
   import { onMount } from 'svelte';
   import type { Availability } from '$lib/availability';
+  import type { DashboardLayout } from '$lib/layout-view';
   import type { EditedService, ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
 
@@ -23,8 +25,22 @@
   let addDialog: ServiceDialog | undefined = $state();
   let editDialog: ServiceDialog | undefined = $state();
   let removeDialog: RemoveServiceDialog | undefined = $state();
+  let layoutDialog: EditDashboardDialog | undefined = $state();
+
+  // Prévia do modal Editar painel; sem ela, a grade usa o layout salvo.
+  let layoutPreview: DashboardLayout | undefined = $state();
+  // Layout que o servidor confirmou ter salvo, usado até a página recarregar os
+  // dados (`data.dashboard` muda de objeto) para a grade não voltar ao antigo.
+  let savedLayout: { layout: DashboardLayout; base: typeof data.dashboard } | undefined = $state.raw();
+  const layout = $derived(
+    layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : data.dashboard.layout)
+  );
 
   const dashboardName = $derived(data.dashboard.name);
+
+  function openLayoutDialog() {
+    layoutDialog?.open(layout);
+  }
 
   function openAddDialog() {
     addDialog?.open();
@@ -100,7 +116,7 @@
   <title>{dashboardName} · QG Console</title>
 </svelte:head>
 
-<TopBar {dashboardName} admin={data.admin} onAddService={openAddDialog} />
+<TopBar {dashboardName} admin={data.admin} onAddService={openAddDialog} onEditDashboard={openLayoutDialog} />
 
 <main class="page">
   <header class="page__header">
@@ -115,7 +131,14 @@
   <section aria-labelledby="services-heading">
     <h2 id="services-heading" class="visually-hidden">Serviços</h2>
     {#if services.length > 0}
-      <ul class="services" role="list">
+      <ul
+        class="services"
+        class:services--compact={layout.density === 'compact'}
+        role="list"
+        style:--qg-grid-columns={layout.columns}
+        data-columns={layout.columns}
+        data-density={layout.density}
+      >
         {#each services as service (service.id)}
           <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
         {/each}
@@ -157,6 +180,13 @@
     keepDraft
   />
   <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} />
+  <EditDashboardDialog
+    bind:this={layoutDialog}
+    {dashboardName}
+    onpreview={(preview) => (layoutPreview = preview)}
+    onsaved={(saved) => (savedLayout = { layout: saved, base: data.dashboard })}
+    fallbackFocus={() => document.getElementById('edit-dashboard-button')}
+  />
 {/if}
 
 <style>
@@ -182,13 +212,38 @@
     font-weight: var(--qg-weight-medium);
   }
 
+  /*
+   * No máximo --qg-grid-columns colunas: cada coluna ocupa pelo menos a fração
+   * escolhida da largura. Quando essa fração fica menor que a largura mínima do
+   * cartão (telas estreitas), a grade usa menos colunas, até uma.
+   */
   .services {
+    --qg-grid-columns: 3;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--qg-card-min-width)), 1fr));
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(
+        max(
+          min(100%, var(--qg-card-min-width)),
+          (100% - (var(--qg-grid-columns) - 1) * var(--qg-grid-column-gap)) / var(--qg-grid-columns)
+        ),
+        1fr
+      )
+    );
     gap: var(--qg-grid-row-gap) var(--qg-grid-column-gap);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* Densidade compacta: cartões e espaços menores. */
+  .services--compact {
+    --qg-grid-column-gap: 0.75rem;
+    --qg-grid-row-gap: 0.375rem;
+    --qg-card-padding: 0.5rem 0.625rem;
+    --qg-card-icon-size: 1.875rem;
+    --qg-text-icon: 1.125rem;
+    --qg-card-min-width: 15rem;
   }
 
   .services > li {

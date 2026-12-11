@@ -103,6 +103,11 @@
   font-weight: var(--qg-weight-medium);
 }
 
+.qg-field__select {
+  font-weight: var(--qg-weight-bold);
+  cursor: pointer;
+}
+
 .qg-field__input--mono {
   font-family: var(--qg-font-mono);
 }

@@ -44,14 +44,14 @@ function addService(fields: Record<string, string>, admin = true) {
   return actions.addService({ request, url: new URL(request.url), locals: { admin } } as AnyEvent);
 }
 
-function runAction(name: 'updateService' | 'deleteService', fields: Record<string, string>, admin = true) {
+function runAction(name: 'updateService' | 'deleteService' | 'saveLayout', fields: Record<string, string>, admin = true) {
   const request = formRequest(`/?/${name}`, fields);
   return actions[name]({ request, url: new URL(request.url), locals: { admin } } as AnyEvent);
 }
 
 function loadPage() {
   return load({ locals: { admin: false } } as AnyEvent) as {
-    dashboard: { id: number; name: string };
+    dashboard: { id: number; name: string; layout: { columns: number; density: string } };
     services: ServiceView[];
     availability: Availability;
   };
@@ -255,5 +255,40 @@ describe('handle em actions de serviço', () => {
     const request = formRequest('/?/addService', {}, { 'x-sveltekit-action': 'true' });
     const { response } = await runHandle(request, fakeCookies({ [SESSION_COOKIE]: token }));
     expect(response.status).toBe(200);
+  });
+});
+
+describe('saveLayout', () => {
+  it('salva colunas e densidade do painel e elas persistem ao recarregar', async () => {
+    expect(loadPage().dashboard).toMatchObject({ layout: { columns: 3, density: 'comfortable' } });
+    expect(await runAction('saveLayout', { columns: '2', density: 'compact' })).toEqual({
+      layout: { columns: 2, density: 'compact' }
+    });
+    closeDatabase();
+    expect(loadPage().dashboard).toMatchObject({ layout: { columns: 2, density: 'compact' } });
+  });
+
+  it('recusa valores fora das opções sem alterar nada', async () => {
+    const result = await runAction('saveLayout', { columns: '9', density: 'apertada' });
+    expect(isActionFailure(result)).toBe(true);
+    expect(result).toMatchObject({ status: 400, data: { errors: { columns: expect.any(String), density: expect.any(String) } } });
+    expect(loadPage().dashboard.layout).toEqual({ columns: 3, density: 'comfortable' });
+  });
+
+  it('exige login, mesmo se a requisição passar do hook', async () => {
+    const result = await runAction('saveLayout', { columns: '1', density: 'compact' }, false);
+    expect(result).toMatchObject({ status: 401 });
+    expect(loadPage().dashboard.layout).toEqual({ columns: 3, density: 'comfortable' });
+  });
+
+  it('o hook recusa a action sem sessão', async () => {
+    const request = formRequest('/?/saveLayout', { columns: '1', density: 'compact' });
+    const resolve = vi.fn();
+    const response = await handle({
+      event: { request, url: new URL(request.url), cookies: fakeCookies(), locals: {} } as AnyEvent,
+      resolve
+    });
+    expect(response.status).toBe(401);
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
