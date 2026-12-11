@@ -40,6 +40,9 @@
   let nameInput: HTMLInputElement | undefined = $state();
   let values: DashboardLayout = $state({ columns: 3, density: 'comfortable' });
   let name = $state('');
+  // Nome com que o modal abriu: só um nome alterado vai no envio, para salvar o
+  // layout não desfazer uma renomeação feita em outra aba.
+  let openedName = $state('');
   // Fechamento para passar à confirmação de remoção: o foco não volta ao botão que abriu.
   let skipFocusOnClose = false;
   let errors: LayoutFormErrors = $state({});
@@ -57,6 +60,7 @@
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
     values = { ...layout };
     name = dashboardName;
+    openedName = dashboardName;
     errors = {};
     submitting = false;
     sessionExpired = false;
@@ -177,7 +181,7 @@
           bind:this={nameInput}
           id="{id}-name"
           class="qg-field__input"
-          name="name"
+          name={name !== openedName ? 'name' : undefined}
           type="text"
           autocomplete="off"
           required

@@ -387,6 +387,9 @@ describe('vários painéis', () => {
     expect(isActionFailure(invalid) && invalid.data).toMatchObject({ errors: { name: 'Informe o nome do painel.' } });
     // Nada muda quando o nome é inválido.
     expect(loadPage().dashboard).toMatchObject({ name: 'Casa', layout: { columns: 2 } });
+    // Sem o campo nome (o modal só envia o nome alterado), uma renomeação feita em outra aba fica.
+    await runAction('saveLayout', { columns: '1', density: 'compact' });
+    expect(loadPage().dashboard).toMatchObject({ name: 'Casa', layout: { columns: 1 } });
   });
 
   it('remove o painel com os serviços, mas nunca o último', async () => {
