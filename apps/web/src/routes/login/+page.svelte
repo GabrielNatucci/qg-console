@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { asset } from '$app/paths';
   import type { PageProps } from './$types';
 
   let { form }: PageProps = $props();
@@ -18,7 +19,7 @@
 <main class="login">
   <div class="login__card">
     <a class="brand" href="/">
-      <span class="brand__mark" aria-hidden="true">Q</span>
+      <img class="brand__mark" src={asset('/qg-terminal-192.png')} width="36" height="36" alt="" />
       <span class="brand__name">QGos</span>
     </a>
 
@@ -85,19 +86,6 @@
     margin-bottom: var(--qg-space-6);
     color: var(--qg-color-text);
     text-decoration: none;
-  }
-
-  .brand__mark {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--qg-radius-lg);
-    background: var(--qg-color-accent);
-    color: var(--qg-color-on-accent);
-    font-size: 1.3125rem;
-    font-weight: var(--qg-weight-heavy);
-    line-height: 1;
   }
 
   .brand__name {
