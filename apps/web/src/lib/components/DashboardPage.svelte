@@ -11,6 +11,7 @@
   import { loginHref as buildLoginHref } from '$lib/login';
   import { takeServiceDraft } from '$lib/service-draft';
   import { goto } from '$app/navigation';
+  import { navigating } from '$app/state';
   import { onMount } from 'svelte';
   import type { Dashboard, DashboardSummary } from '@qg/core';
   import type { DashboardAppearance } from '$lib/appearance-view';
@@ -39,6 +40,9 @@
   let availability: Availability = $derived(data.availability);
   // Lista do seletor, também atualizada pelo polling (painéis criados ou removidos em outra aba).
   let dashboards: DashboardSummary[] = $derived(data.dashboards);
+  // O painel (nome e layout), também atualizado pelo polling: uma mudança feita em
+  // outra aba aparece aqui, e salvar só o nome não grava de volta o layout antigo.
+  let dashboard: Dashboard = $derived(data.dashboard);
 
   let addDialog: ServiceDialog | undefined = $state();
   let editDialog: ServiceDialog | undefined = $state();
@@ -53,7 +57,7 @@
   // dados (`data.dashboard` muda de objeto) para a grade não voltar ao antigo.
   let savedLayout: { layout: DashboardLayout; base: typeof data.dashboard } | undefined = $state.raw();
   const layout = $derived(
-    layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : data.dashboard.layout)
+    layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : dashboard.layout)
   );
 
   // Aparência (tema e formato dos cartões): prévia do modal Configurações, a
@@ -63,7 +67,7 @@
   let savedAppearance: { appearance: DashboardAppearance; base: typeof data.dashboard } | undefined = $state.raw();
   const appearance = $derived(
     appearancePreview ??
-      (savedAppearance?.base === data.dashboard ? savedAppearance.appearance : data.dashboard.appearance)
+      (savedAppearance?.base === data.dashboard ? savedAppearance.appearance : dashboard.appearance)
   );
 
   // O servidor já entrega o HTML com o tema; aqui ele acompanha a prévia e a troca de painel.
@@ -71,7 +75,7 @@
     document.documentElement.dataset.theme = appearance.theme;
   });
 
-  const dashboardName = $derived(data.dashboard.name);
+  const dashboardName = $derived(dashboard.name);
   const dashboardPath = $derived(`/painel/${data.dashboard.id}`);
   const loginHref = $derived(buildLoginHref(dashboardPath));
 
@@ -149,8 +153,10 @@
           signal: AbortSignal.any([AbortSignal.timeout(POLL_MS - 1_000), unmount.signal])
         });
         if (unmount.signal.aborted) return;
-        // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou.
+        // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou,
+        // a menos que a página já esteja indo para outro painel.
         if (response.status === 404) {
+          if (navigating.to) return;
           await goto('/', { invalidateAll: true, replaceState: true });
           return;
         }
@@ -159,12 +165,14 @@
           services: ServiceView[];
           availability: Availability;
           dashboards: DashboardSummary[];
+          dashboard: Dashboard;
         };
         // Descarta a resposta se a página recarregou os dados (ou saiu do painel) enquanto ela vinha.
         if (data.services === base && !unmount.signal.aborted) {
           services = body.services;
           availability = body.availability;
           dashboards = body.dashboards;
+          dashboard = body.dashboard;
         }
       } catch {
         // Sem conexão com o painel: tenta de novo no próximo ciclo.
