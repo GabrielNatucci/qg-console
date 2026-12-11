@@ -1,5 +1,5 @@
 import { ensureAdmin, getDatabase, isValidSession } from '@qg/core';
-import type { Handle, ServerInit } from '@sveltejs/kit';
+import { json, type Handle, type RequestEvent, type ServerInit } from '@sveltejs/kit';
 import {
   clearSessionCookie,
   isSafeMethod,
@@ -28,12 +28,23 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   if (!isSafeMethod(event.request.method)) {
     if (!isSameOrigin(event.request, event.url)) {
-      return new Response('Origem não permitida', { status: 403 });
+      return deny(event, 403, 'Origem não permitida');
     }
     if (!event.locals.admin && !PUBLIC_WRITE_PATHS.has(event.url.pathname)) {
-      return new Response('Login necessário', { status: 401 });
+      return deny(event, 401, 'Login necessário');
     }
   }
 
   return resolve(event);
 };
+
+/**
+ * Recusa uma escrita. Formulários com `use:enhance` esperam a resposta no formato
+ * de resultado de action; os demais recebem texto puro.
+ */
+function deny(event: RequestEvent, status: number, message: string) {
+  if (event.request.headers.get('x-sveltekit-action') === 'true') {
+    return json({ type: 'error', error: { message } }, { status });
+  }
+  return new Response(message, { status });
+}

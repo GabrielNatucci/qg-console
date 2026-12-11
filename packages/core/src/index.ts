@@ -3,8 +3,15 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export * from './auth.js';
+export * from './monitoring.js';
+export * from './services.js';
 
-export const migrations = ['001_services.sql', '002_admin_sessions.sql'];
+export const migrations = [
+  '001_services.sql',
+  '002_admin_sessions.sql',
+  '003_dashboards.sql',
+  '004_monitoring.sql'
+];
 
 let database: DatabaseSync | undefined;
 
@@ -22,6 +29,9 @@ export function openDatabase(path: string) {
       connection.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), 'utf8'));
     }
     connection.exec(`PRAGMA user_version = ${migrations.length}; COMMIT;`);
+    // Fora da transação: o SQLite ignora a mudança dentro dela. As migrações rodam
+    // sem a checagem, o que permite recriar tabelas referenciadas.
+    connection.exec('PRAGMA foreign_keys = ON;');
   } catch (error) {
     connection.close();
     throw error;

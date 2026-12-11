@@ -1,27 +1,66 @@
 <script lang="ts">
-  import type { Service } from '$lib/mock-services';
+  import { onMount } from 'svelte';
+  import { STATUS_HINTS, STATUS_LABELS, type ServiceView } from '$lib/service-view';
 
   interface Props {
-    service: Service;
+    service: ServiceView;
+    /** Mostra o botão de edição (só para o admin). */
+    onedit?: (service: ServiceView) => void;
   }
 
-  let { service }: Props = $props();
+  let { service, onedit }: Props = $props();
 
-  const statusLabel = $derived(service.status === 'online' ? 'Online' : 'Offline');
+  const tints = ['lavender', 'sky', 'mint'] as const;
+
+  const statusLabel = $derived(STATUS_LABELS[service.status]);
+  // O horário usa o fuso do navegador, então só entra na dica depois de montar
+  // (no servidor, o fuso é o do container).
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+
+  const statusHint = $derived.by(() => {
+    const hint = STATUS_HINTS[service.status];
+    if (!mounted || service.checkedAt === null || service.status === 'pending' || service.status === 'disabled') {
+      return hint;
+    }
+    const time = new Date(service.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `${hint} Última verificação às ${time}.`;
+  });
+  // Até existir o catálogo de ícones, o cartão mostra a inicial do nome.
+  const initial = $derived(([...service.name][0] ?? '?').toLocaleUpperCase('pt-BR'));
+  const tint = $derived(tints[service.id % tints.length]);
 </script>
 
 <article class="card" aria-labelledby="service-{service.id}">
   <div class="card__header">
-    <span class="card__icon card__icon--{service.iconTint}" aria-hidden="true">{service.icon}</span>
+    <span class="card__icon card__icon--{tint}" aria-hidden="true">{initial}</span>
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
-      <p class="card__group">{service.group}</p>
     </div>
-    <p class="status status--{service.status}">
+    <p class="status status--{service.status}" title={statusHint}>
       <span class="status__dot" aria-hidden="true"></span>
       <span class="visually-hidden">Status:</span>
       {statusLabel}
+      {#if service.latencyMs !== null}
+        <span class="status__latency">· {service.latencyMs} ms</span>
+      {/if}
     </p>
+    {#if onedit}
+      <button
+        type="button"
+        class="card__edit"
+        aria-label="Editar {service.name}"
+        title="Editar serviço"
+        aria-haspopup="dialog"
+        onclick={() => onedit(service)}
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
+        </svg>
+      </button>
+    {/if}
   </div>
 
   <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer">
@@ -96,13 +135,10 @@
     line-height: 1.3;
   }
 
-  .card__group {
-    color: var(--qg-color-text-muted);
-    font-size: var(--qg-text-xs);
-    font-weight: var(--qg-weight-medium);
-  }
-
+  /* Fica acima do link que cobre o cartão, para o hover mostrar a dica (title). */
   .status {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: 0.3125rem;
@@ -121,11 +157,72 @@
     color: var(--qg-color-status-offline);
   }
 
+  .status--pending,
+  .status--disabled {
+    color: var(--qg-color-text-muted);
+  }
+
+  .status--stale {
+    color: var(--qg-color-status-stale);
+  }
+
+  .status__latency {
+    font-weight: var(--qg-weight-medium);
+    white-space: nowrap;
+  }
+
   .status__dot {
     width: 0.4375rem;
     height: 0.4375rem;
     border-radius: 50%;
     background: currentColor;
+  }
+
+  /* Formas diferentes além da cor: anel (sem resultado), traço (desligado), anel tracejado (antigo). */
+  .status--pending .status__dot {
+    border: 1.5px solid currentColor;
+    background: none;
+  }
+
+  .status--disabled .status__dot {
+    height: 2px;
+    border-radius: 1px;
+  }
+
+  .status--stale .status__dot {
+    border: 1.5px dashed currentColor;
+    background: none;
+  }
+
+  /* Fica acima do link que cobre o cartão inteiro. */
+  .card__edit {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface);
+    color: var(--qg-color-text-muted);
+    cursor: pointer;
+  }
+
+  .card__edit:hover {
+    border-color: var(--qg-color-accent);
+    color: var(--qg-color-accent);
+  }
+
+  .card__edit svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
   }
 
   .card__link {

@@ -1,0 +1,76 @@
+import {
+  displayHost,
+  getDatabase,
+  getDefaultDashboard,
+  getWorkerStatus,
+  listServices,
+  serviceStatus,
+  staleAfterMs,
+  type Service
+} from '@qg/core';
+import { error } from '@sveltejs/kit';
+import type { ServiceView } from '$lib/service-view';
+
+/**
+ * Prepara o serviço para o cartão. `staleAfter` é a idade, em milissegundos, a
+ * partir da qual o último resultado aparece como Desatualizado.
+ */
+export function toServiceView(service: Service, now: number, staleAfter: number): ServiceView {
+  const status = serviceStatus(service, now, staleAfter);
+  return {
+    id: service.id,
+    name: service.name,
+    url: service.url,
+    host: displayHost(service.url),
+    status,
+    // Só resultados recentes mostram latência (offline com resposta 5xx também tem).
+    latencyMs: status === 'online' || status === 'offline' ? service.latencyMs : null,
+    checkedAt: service.checkedAt,
+    monitoring: service.monitoring,
+    ignoreTlsErrors: service.ignoreTlsErrors
+  };
+}
+
+/** Lê um campo de texto do formulário; ausente ou arquivo vira texto vazio. */
+export function formText(data: FormData, field: string) {
+  const value = data.get(field);
+  return typeof value === 'string' ? value : '';
+}
+
+/** Lê o campo `id` do formulário: um inteiro positivo, ou `undefined`. */
+export function formId(data: FormData) {
+  const raw = formText(data, 'id');
+  if (!/^[1-9]\d{0,15}$/.test(raw)) return undefined;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+/**
+ * Lê os campos do formulário de serviço. As opções são checkboxes, que não vão
+ * no envio quando desmarcadas: o campo oculto `options` indica que o formulário
+ * as tinha, e aí ausente vale `false`. Sem ele, as opções ficam de fora (padrão
+ * no cadastro, valor atual na edição).
+ */
+export function serviceFormValues(data: FormData) {
+  const values: { name: string; url: string; monitoring?: boolean; ignoreTlsErrors?: boolean } = {
+    name: formText(data, 'name'),
+    url: formText(data, 'url')
+  };
+  if (data.has('options')) {
+    values.monitoring = data.get('monitoring') === 'on';
+    values.ignoreTlsErrors = data.get('ignoreTlsErrors') === 'on';
+  }
+  return values;
+}
+
+/** Painel padrão e seus serviços prontos para a grade, com o status calculado agora. */
+export function loadDashboard(now = Date.now()) {
+  const database = getDatabase();
+  const dashboard = getDefaultDashboard(database);
+  if (!dashboard) error(500, 'Nenhum painel cadastrado.');
+  const staleAfter = staleAfterMs(getWorkerStatus(database));
+  return {
+    dashboard,
+    services: listServices(database, dashboard.id).map((service) => toServiceView(service, now, staleAfter))
+  };
+}

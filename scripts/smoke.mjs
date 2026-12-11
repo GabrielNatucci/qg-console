@@ -13,22 +13,6 @@ assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
 assert.doesNotMatch(html, /Bem-vindo ao QG Console!/, 'página de boas-vindas removida');
 
-const expected = [
-  { name: 'Jellyfin', group: 'Mídia', status: 'Online', host: 'jellyfin.lan:8096', url: 'http://jellyfin.lan:8096' },
-  { name: 'Home Assistant', group: 'Casa', status: 'Online', host: 'homeassistant.lan:8123', url: 'http://homeassistant.lan:8123' },
-  { name: 'Portainer', group: 'Infraestrutura', status: 'Online', host: 'portainer.lan:9443', url: 'https://portainer.lan:9443' },
-  { name: 'Pi-hole', group: 'Rede', status: 'Online', host: 'pihole.lan/admin', url: 'http://pihole.lan/admin' },
-  { name: 'Grafana', group: 'Monitoramento', status: 'Online', host: 'grafana.lan:3000', url: 'http://grafana.lan:3000' },
-  { name: 'Nextcloud', group: 'Arquivos', status: 'Offline', host: 'nextcloud.lan', url: 'http://nextcloud.lan' },
-  { name: 'Immich', group: 'Fotos', status: 'Online', host: 'immich.lan:2283', url: 'http://immich.lan:2283' },
-  { name: 'Syncthing', group: 'Sincronização', status: 'Online', host: 'syncthing.lan:8384', url: 'http://syncthing.lan:8384' },
-  { name: 'Uptime Kuma', group: 'Monitoramento', status: 'Online', host: 'uptime.lan:3001', url: 'http://uptime.lan:3001' }
-];
-
-// Cada cartão é validado isoladamente, na ordem do design.
-const cards = [...html.matchAll(/<article class="card[\s\S]*?<\/article>/g)].map((match) => match[0]);
-assert.equal(cards.length, expected.length, 'quantidade de cartões');
-
 const text = (fragment) =>
   fragment
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -36,26 +20,42 @@ const text = (fragment) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-expected.forEach((service, index) => {
-  const card = cards[index];
-  const label = `cartão ${index + 1} (${service.name})`;
+/** Cartões da grade, cada um com nome, status, link e host. */
+function parseCards(page) {
+  return [...page.matchAll(/<article class="card[\s\S]*?<\/article>/g)].map(([card], index) => {
+    const label = `cartão ${index + 1}`;
+    const name = card.match(/<h3[^>]*>([\s\S]*?)<\/h3>/);
+    assert.ok(name, `${label}: nome`);
 
-  assert.match(card, new RegExp(`<h3[^>]*>${service.name}</h3>`), `${label}: nome`);
-  assert.match(card, new RegExp(`>${service.group}</p>`), `${label}: grupo`);
+    // O status precisa estar em texto, não só na cor.
+    const status = card.match(/<p class="status status--(online|offline|pending|disabled|stale)[^"]*"[^>]*>([\s\S]*?)<\/p>/);
+    assert.ok(status, `${label}: status`);
+    const labels = { online: 'Online', offline: 'Offline', pending: 'Pendente', disabled: 'Desativado', stale: 'Desatualizado' };
+    const statusText = text(status[2]);
+    const expectedText = `Status: ${labels[status[1]]}`;
+    // Online e offline (com resposta 5xx) podem vir com a latência: "Status: Online · 12 ms".
+    const withLatency = ['online', 'offline'].includes(status[1]) && new RegExp(`^${expectedText} · \\d+ ms$`).test(statusText);
+    assert.ok(
+      statusText === expectedText || withLatency,
+      `${label}: texto do status (${statusText})`
+    );
 
-  // O status precisa estar em texto, não só na cor.
-  const status = card.match(/<p class="status status--(online|offline)[^"]*">([\s\S]*?)<\/p>/);
-  assert.ok(status, `${label}: status`);
-  assert.equal(status[1], service.status.toLowerCase(), `${label}: classe do status`);
-  assert.equal(text(status[2]), `Status: ${service.status}`, `${label}: texto do status`);
+    const link = card.match(/<a class="card__link[^"]*" href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/);
+    assert.ok(link, `${label}: link`);
+    assert.match(link[2], /target="_blank"/, `${label}: abre em nova aba`);
+    assert.match(link[2], /rel="noopener noreferrer"/, `${label}: rel do link`);
+    const host = card.match(/<span class="card__host[^"]*">([\s\S]*?)<\/span>/);
+    assert.ok(host, `${label}: host`);
 
-  const link = card.match(/<a class="card__link[^"]*" href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/);
-  assert.ok(link, `${label}: link`);
-  assert.equal(link[1], service.url, `${label}: destino do link`);
-  assert.match(link[2], /target="_blank"/, `${label}: abre em nova aba`);
-  assert.match(link[2], /rel="noopener noreferrer"/, `${label}: rel do link`);
-  assert.ok(text(link[3]).startsWith(service.host), `${label}: host`);
-});
+    return { name: text(name[1]), status: status[1], statusText, url: link[1], host: text(host[1]) };
+  });
+}
+
+const cards = parseCards(html);
+if (cards.length === 0) {
+  assert.match(html, /Nenhum serviço cadastrado/, 'estado vazio sem serviços');
+  assert.match(html, /<a href="\/login"[^>]*>Entre como admin<\/a>/, 'estado vazio convida o visitante a entrar');
+}
 
 // Acesso de administrador.
 const editLabels = ['Editar painel', 'Adicionar serviço', 'Configurações'];
@@ -84,8 +84,21 @@ function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {})
   });
 }
 
+/** Envia um formulário como o `use:enhance` do SvelteKit e devolve o resultado da action. */
+async function action(path, cookie, fields) {
+  const response = await post(path, {
+    cookie,
+    body: new URLSearchParams(fields),
+    headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
+  });
+  return { status: response.status, result: await response.json() };
+}
+
 const anonymousWrite = await post('/?/addService', { body: new URLSearchParams({ name: 'x' }) });
 assert.equal(anonymousWrite.status, 401, 'escrita sem sessão é recusada');
+const anonymousAction = await action('/?/addService', undefined, { name: 'x', url: 'http://x.lan' });
+assert.equal(anonymousAction.status, 401, 'cadastro sem sessão é recusado');
+assert.equal(anonymousAction.result.type, 'error', 'cadastro sem sessão: resultado de erro para o modal');
 
 const crossSiteWrite = await post('/login', { headers: { origin: 'http://evil.example' } });
 assert.equal(crossSiteWrite.status, 403, 'escrita de outra origem é recusada');
@@ -102,6 +115,100 @@ if (adminPassword) {
 
   const adminPage = await (await fetch(origin, { headers: { cookie } })).text();
   assert.ok(hasEditActions(adminPage), 'admin vê as ações de edição');
+  const addButton = adminPage.match(/<button[^>]*aria-label="Adicionar serviço"[^>]*>/)?.[0];
+  assert.ok(addButton && !/\sdisabled/.test(addButton), 'botão Adicionar serviço habilitado');
+  assert.match(adminPage, /<dialog[^>]*>[\s\S]*Adicionar serviço/, 'modal de cadastro presente');
+
+  // Cadastro de serviço pelo modal (mesmo formato de requisição do use:enhance).
+  const invalid = await action('/?/addService', cookie, { name: 'Smoke', url: 'smoke.lan:8080' });
+  assert.equal(invalid.result.status, 400, 'URL sem esquema é recusada');
+  assert.equal(invalid.result.type, 'failure', 'URL sem esquema: resultado de falha');
+  assert.match(invalid.result.data, /http:\/\/ ou https:\/\//, 'URL sem esquema: mensagem clara');
+
+  const serviceName = `Smoke ${Date.now()}`;
+  const created = await action('/?/addService', cookie, {
+    name: serviceName,
+    url: 'http://smoke.invalid:8080/painel'
+  });
+  assert.equal(created.result.type, 'success', 'cadastro de serviço válido');
+
+  const afterCreate = parseCards(await (await fetch(origin)).text());
+  const card = afterCreate.find((item) => item.name === serviceName);
+  assert.ok(card, 'serviço cadastrado aparece na grade');
+  assert.equal(card.url, 'http://smoke.invalid:8080/painel', 'link do serviço cadastrado');
+  assert.equal(card.host, 'smoke.invalid:8080/painel', 'host do serviço cadastrado');
+  assert.equal(afterCreate.at(-1), card, 'serviço novo entra no fim da grade');
+  assert.match(
+    await (await fetch(origin, { headers: { cookie } })).text(),
+    new RegExp(`aria-label="Editar ${serviceName}"`),
+    'admin vê o botão de editar no cartão'
+  );
+  assert.doesNotMatch(await (await fetch(origin)).text(), /class="card__edit/, 'visitante não vê o botão de editar');
+
+  // Edição: o id vem do resultado do cadastro.
+  // `data` vem no formato do devalue: um vetor em que a raiz aponta para os valores por índice.
+  const flat = JSON.parse(created.result.data);
+  const id = String(flat[flat[0].saved]);
+  assert.match(id, /^[1-9]\d*$/, 'cadastro devolve o id do serviço');
+  const invalidEdit = await action('/?/updateService', cookie, { id, name: serviceName, url: 'ftp://smoke.invalid' });
+  assert.equal(invalidEdit.result.status, 400, 'edição com URL ftp:// é recusada');
+
+  const editedName = `${serviceName} editado`;
+  const edited = await action('/?/updateService', cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/' });
+  assert.equal(edited.result.type, 'success', 'edição de serviço válida');
+  const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
+  assert.ok(afterEdit, 'cartão mostra o nome editado');
+  assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
+
+  // Status ao vivo: o worker checa em segundo plano e o endpoint de polling reflete o resultado.
+  const live = [
+    // O web responde na rede interna do Compose.
+    { name: `${serviceName} web`, url: 'http://web:3000/healthz', expected: 'online' },
+    { name: `${serviceName} recusado`, url: 'http://127.0.0.1:9/', expected: 'offline' },
+    { name: `${serviceName} metadados`, url: 'http://169.254.169.254/latest/meta-data/', expected: 'offline' },
+    { name: `${serviceName} desligado`, url: 'http://web:3000/healthz', expected: 'disabled', monitoring: false }
+  ];
+  const liveIds = [];
+  for (const item of live) {
+    const fields = { name: item.name, url: item.url, options: '1' };
+    if (item.monitoring !== false) fields.monitoring = 'on';
+    const saved = await action('/?/addService', cookie, fields);
+    assert.equal(saved.result.type, 'success', `cadastro de ${item.name}`);
+    const savedFlat = JSON.parse(saved.result.data);
+    liveIds.push(String(savedFlat[savedFlat[0].saved]));
+  }
+
+  const deadline = Date.now() + 30_000;
+  let statuses;
+  for (;;) {
+    const response = await fetch(new URL('/api/services', origin));
+    assert.equal(response.status, 200, 'GET /api/services');
+    const { services } = await response.json();
+    statuses = Object.fromEntries(services.map((service) => [service.name, service]));
+    if (live.every((item) => statuses[item.name]?.status === item.expected)) break;
+    if (Date.now() > deadline) {
+      assert.fail(`status ao vivo: ${JSON.stringify(live.map((item) => [item.name, statuses[item.name]?.status]))}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  assert.ok(statuses[`${serviceName} web`].latencyMs >= 0, 'serviço online informa a latência');
+
+  const liveCards = parseCards(await (await fetch(origin)).text());
+  const webCard = liveCards.find((item) => item.name === `${serviceName} web`);
+  assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
+  assert.equal(
+    liveCards.find((item) => item.name === `${serviceName} desligado`).statusText,
+    'Status: Desativado',
+    'cartão sem monitoramento mostra Desativado'
+  );
+
+  for (const liveId of liveIds) await action('/?/deleteService', cookie, { id: liveId });
+
+  // Remoção: o cartão sai da grade.
+  const removed = await action('/?/deleteService', cookie, { id });
+  assert.equal(removed.result.type, 'success', 'remoção de serviço');
+  const afterRemove = parseCards(await (await fetch(origin)).text());
+  assert.ok(!afterRemove.some((item) => item.name === editedName), 'cartão removido sai da grade');
 
   const logoutResponse = await post('/logout', { cookie });
   assert.equal(logoutResponse.status, 303, 'logout redireciona');
@@ -109,6 +216,11 @@ if (adminPassword) {
   const afterLogout = await (await fetch(origin, { headers: { cookie } })).text();
   assert.ok(!hasEditActions(afterLogout), 'após logout as ações de edição somem');
   assert.equal((await post('/?/addService', { cookie })).status, 401, 'sessão encerrada não escreve');
+  assert.equal(
+    (await post('/?/deleteService', { cookie, body: new URLSearchParams({ id: '1' }) })).status,
+    401,
+    'sessão encerrada não remove'
+  );
 } else {
   console.log('QG_ADMIN_PASSWORD não definida: login completo não testado.');
 }

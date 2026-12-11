@@ -1,21 +1,74 @@
-import { closeDatabase, getDatabase } from '@qg/core';
+import { closeDatabase, getDatabase, setWorkerStatus } from '@qg/core';
+import { readConfig, type WorkerConfig } from './config.js';
+import { Scheduler, type SchedulerOptions } from './scheduler.js';
+
+/** Frequência com que o agendador procura checagens vencidas. */
+export const TICK_MS = 1_000;
 
 export interface Worker {
-  stop(): void;
+  /** Cancela as checagens em andamento, para o loop e fecha o banco. */
+  stop(): Promise<void>;
 }
 
-/** Abre o banco e mantém o processo ativo até o loop de checagens ser implementado. */
-export function startWorker(): Worker {
-  getDatabase();
-  const timer = setInterval(() => {}, 30_000);
+export interface StartOptions extends Partial<WorkerConfig> {
+  check?: SchedulerOptions['check'];
+  log?: boolean;
+}
 
-  let stopped = false;
+/** Abre o banco, registra a configuração e inicia o loop de checagens. */
+export function startWorker(options: StartOptions = {}): Worker {
+  const config = { ...readConfig(), ...options };
+  const database = getDatabase();
+  setWorkerStatus(database, { intervalMs: config.intervalMs, timeoutMs: config.timeoutMs, startedAt: Date.now() });
+
+  // Loga só quando um serviço muda de estado, para não repetir a cada ciclo.
+  const lastOnline = new Map<number, boolean>();
+  const scheduler = new Scheduler({
+    database,
+    intervalMs: config.intervalMs,
+    timeoutMs: config.timeoutMs,
+    concurrency: config.concurrency,
+    check: options.check,
+    onResult:
+      options.log === false
+        ? undefined
+        : (target, result, recorded) => {
+            if (!recorded || lastOnline.get(target.id) === result.online) return;
+            lastOnline.set(target.id, result.online);
+            console.log(
+              result.online
+                ? `[qg-worker] Serviço ${target.id} online (${result.latencyMs} ms)`
+                : `[qg-worker] Serviço ${target.id} offline: ${result.reason ?? 'sem resposta'}`
+            );
+          }
+  });
+
+  const tick = () => {
+    try {
+      scheduler.tick();
+    } catch (error) {
+      console.error('[qg-worker] Falha no loop de checagens:', error);
+    }
+  };
+  tick();
+  const timer = setInterval(tick, TICK_MS);
+
+  if (options.log !== false) {
+    console.log(
+      `[qg-worker] Checando a cada ${config.intervalMs / 1000} s, timeout de ${config.timeoutMs / 1000} s, ` +
+        `até ${config.concurrency} ao mesmo tempo.`
+    );
+  }
+
+  let stopping: Promise<void> | undefined;
   return {
     stop() {
-      if (stopped) return;
-      stopped = true;
-      clearInterval(timer);
-      closeDatabase();
+      stopping ??= (async () => {
+        clearInterval(timer);
+        await scheduler.stop();
+        closeDatabase();
+      })();
+      return stopping;
     }
   };
 }

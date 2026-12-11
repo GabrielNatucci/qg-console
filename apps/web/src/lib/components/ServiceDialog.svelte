@@ -1,0 +1,348 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
+  import type { SubmitFunction } from '@sveltejs/kit';
+  import { tick } from 'svelte';
+  import { clearServiceDraft, saveServiceDraft } from '$lib/service-draft';
+  import type { EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
+
+  interface Props {
+    /** Action do formulário, por exemplo `?/addService`. */
+    action: string;
+    heading: string;
+    description: string;
+    submitLabel?: string;
+    /** Para onde o foco vai ao fechar, se o botão que abriu o modal sumiu da página. */
+    fallbackFocus?: () => HTMLElement | null;
+    /**
+     * Mostra o botão Remover no modo de edição. Recebe o serviço e o elemento
+     * que deve receber o foco depois da remoção. Para voltar à edição quando a
+     * confirmação for cancelada, chame `resume()`.
+     */
+    onremove?: (service: EditedService, returnFocusTo: HTMLElement | null) => void;
+    /**
+     * Guarda o que foi digitado quando a sessão expira, para o painel reabrir o
+     * modal preenchido depois do login (veja `$lib/service-draft`).
+     */
+    keepDraft?: boolean;
+  }
+
+  let {
+    action,
+    heading,
+    description,
+    submitLabel = 'Salvar serviço',
+    fallbackFocus,
+    onremove,
+    keepDraft = false
+  }: Props = $props();
+
+  const emptyValues: ServiceFormValues = { name: '', url: '', monitoring: true, ignoreTlsErrors: false };
+
+  let dialog: HTMLDialogElement | undefined = $state();
+  let form: HTMLFormElement | undefined = $state();
+  let values: ServiceFormValues = $state({ ...emptyValues });
+  let errors: ServiceFormErrors = $state({});
+  let edited: EditedService | undefined = $state();
+  let submitting = $state(false);
+  let sessionExpired = $state(false);
+  // Aviso informativo (não é erro), por exemplo ao retomar um rascunho.
+  let notice = $state('');
+  let opener: HTMLElement | null = null;
+  // Fechamentos em que o foco não volta logo ao botão que abriu o modal: depois de
+  // salvar (volta quando a grade atualizar) e ao passar para a confirmação de remoção.
+  let skipFocusOnClose = false;
+  // Botão que abriu a edição, guardado enquanto a confirmação de remoção está aberta.
+  let openerBeforeRemove: HTMLElement | null = null;
+  let removeButton: HTMLButtonElement | undefined = $state();
+
+  const id = $props.id();
+
+  interface OpenOptions {
+    errors?: ServiceFormErrors;
+    /** Serviço editado; sem ele, o modal cadastra um serviço novo. */
+    service?: EditedService;
+    notice?: string;
+  }
+
+  /** Abre o modal com os valores informados (vazio por padrão). */
+  export async function open(initial: ServiceFormValues = emptyValues, options: OpenOptions = {}) {
+    if (!dialog || dialog.open) return;
+    // Sem um controle focado (por exemplo, ao retomar um rascunho), o foco vai para `fallbackFocus`.
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    values = { ...initial };
+    errors = { ...options.errors };
+    edited = options.service && { ...options.service };
+    notice = options.notice ?? '';
+    submitting = false;
+    sessionExpired = false;
+    dialog.showModal();
+    await tick();
+    focusFirstField();
+  }
+
+  /**
+   * Volta à edição depois de a confirmação de remoção ser cancelada, com o que
+   * já tinha sido digitado e o foco em Remover serviço.
+   */
+  export async function resume() {
+    if (!dialog || dialog.open || !edited) return;
+    opener = openerBeforeRemove;
+    openerBeforeRemove = null;
+    dialog.showModal();
+    await tick();
+    removeButton?.focus();
+  }
+
+  /**
+   * Guarda a edição em andamento como rascunho, para retomá-la depois do login
+   * (usado quando a sessão expira na confirmação de remoção).
+   */
+  export function keepDraftForLogin() {
+    saveDraft();
+  }
+
+  function saveDraft() {
+    if (!keepDraft) return;
+    saveServiceDraft({ values: $state.snapshot(values), service: $state.snapshot(edited) });
+  }
+
+  function focusFirstField() {
+    const field = errors.name ? 'name' : errors.url ? 'url' : errors.form ? undefined : 'name';
+    const target = field ? form?.elements.namedItem(field) : form?.querySelector('[data-form-error]');
+    if (target instanceof HTMLElement) target.focus();
+  }
+
+  function restoreFocus() {
+    const target = opener?.isConnected ? opener : fallbackFocus?.();
+    target?.focus();
+    opener = null;
+  }
+
+  // O admin clicou em Entrar: o rascunho precisa sobreviver até a volta ao painel.
+  let leavingForLogin = false;
+
+  function goToLogin() {
+    saveDraft();
+    leavingForLogin = true;
+  }
+
+  function onclose() {
+    // Fechar (cancelar, salvar ou passar para a remoção) encerra o formulário:
+    // um rascunho guardado por este modal não vale mais.
+    if (keepDraft && !leavingForLogin) clearServiceDraft();
+    if (skipFocusOnClose) skipFocusOnClose = false;
+    else restoreFocus();
+  }
+
+  // Clicar fora do conteúdo (no fundo escurecido) fecha o modal.
+  function onclick(event: MouseEvent) {
+    if (event.target === dialog && !submitting) dialog.close();
+  }
+
+  function oncancel(event: Event) {
+    // Esc não fecha enquanto o envio está em andamento.
+    if (submitting) event.preventDefault();
+  }
+
+  function remove() {
+    if (!edited || !onremove) return;
+    const service = edited;
+    const returnFocusTo = opener;
+    openerBeforeRemove = opener;
+    opener = null;
+    skipFocusOnClose = true;
+    dialog?.close();
+    onremove(service, returnFocusTo);
+  }
+
+  const submit: SubmitFunction = () => {
+    submitting = true;
+    errors = {};
+    notice = '';
+    sessionExpired = false;
+    return async ({ result, update }) => {
+      submitting = false;
+      if (result.type === 'success') {
+        skipFocusOnClose = true;
+        dialog?.close();
+        await update();
+        restoreFocus();
+        return;
+      }
+      if (result.type === 'failure') {
+        const data = result.data as { errors?: ServiceFormErrors } | undefined;
+        errors = data?.errors ?? { form: 'Não foi possível salvar o serviço. Tente de novo.' };
+        // O serviço sumiu (removido em outra aba): atualiza a grade atrás do modal.
+        if (result.status === 404) await invalidateAll();
+      } else if (result.type === 'error') {
+        sessionExpired = result.status === 401;
+        if (sessionExpired) saveDraft();
+        errors = {
+          form: sessionExpired
+            ? 'Sua sessão expirou. Entre de novo para salvar; o que você digitou fica guardado.'
+            : 'Não foi possível salvar o serviço. Tente de novo.'
+        };
+      } else {
+        await update();
+        return;
+      }
+      await tick();
+      focusFirstField();
+    };
+  };
+</script>
+
+<dialog
+  bind:this={dialog}
+  class="qg-dialog"
+  aria-labelledby="{id}-title"
+  aria-describedby="{id}-description"
+  {onclose}
+  {oncancel}
+  {onclick}
+>
+  <div class="qg-dialog__content">
+    <header class="qg-dialog__header">
+      <div>
+        <h2 id="{id}-title" class="qg-dialog__title">{heading}</h2>
+        <p id="{id}-description" class="qg-dialog__description">{description}</p>
+      </div>
+      <button
+        type="button"
+        class="qg-dialog__close"
+        aria-label="Fechar"
+        disabled={submitting}
+        onclick={() => dialog?.close()}
+      >
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+
+    <form bind:this={form} method="POST" {action} class="qg-dialog__form" novalidate use:enhance={submit}>
+      {#if edited}
+        <input type="hidden" name="id" value={edited.id} />
+      {/if}
+      <!-- Indica ao servidor que as opções abaixo estavam no formulário (checkbox desmarcado não é enviado). -->
+      <input type="hidden" name="options" value="1" />
+      <div class="qg-field">
+        <label class="qg-field__label" for="{id}-name">Nome do serviço</label>
+        <input
+          id="{id}-name"
+          class="qg-field__input"
+          name="name"
+          type="text"
+          placeholder="Ex. Jellyfin"
+          autocomplete="off"
+          required
+          bind:value={values.name}
+          aria-invalid={errors.name ? 'true' : undefined}
+          aria-describedby={errors.name ? `${id}-name-error` : undefined}
+        />
+        {#if errors.name}
+          <p id="{id}-name-error" class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.name}
+          </p>
+        {/if}
+      </div>
+
+      <div class="qg-field">
+        <label class="qg-field__label" for="{id}-url">URL local</label>
+        <input
+          id="{id}-url"
+          class="qg-field__input qg-field__input--mono"
+          name="url"
+          type="url"
+          inputmode="url"
+          placeholder="http://192.168.1.50:8096"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          required
+          bind:value={values.url}
+          aria-invalid={errors.url ? 'true' : undefined}
+          aria-describedby={errors.url ? `${id}-url-error` : `${id}-url-hint`}
+        />
+        {#if errors.url}
+          <p id="{id}-url-error" class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.url}
+          </p>
+        {:else}
+          <p id="{id}-url-hint" class="qg-field__hint">Endereço com http:// ou https://.</p>
+        {/if}
+      </div>
+
+      <fieldset class="qg-options">
+        <legend class="visually-hidden">Monitoramento</legend>
+        <label class="qg-option qg-option--switch">
+          <span class="qg-option__text">
+            <span class="qg-option__title">Verificar disponibilidade</span>
+            <span class="qg-option__hint">Exibe o status online ou offline no cartão.</span>
+          </span>
+          <input
+            class="qg-switch"
+            type="checkbox"
+            role="switch"
+            name="monitoring"
+            bind:checked={values.monitoring}
+          />
+        </label>
+        <label class="qg-option">
+          <input class="qg-checkbox" type="checkbox" name="ignoreTlsErrors" bind:checked={values.ignoreTlsErrors} />
+          <span class="qg-option__text">
+            <span class="qg-option__title qg-option__title--small">Ignorar erros de certificado</span>
+            <span class="qg-option__hint">
+              Para serviços HTTPS com certificado autoassinado. A identidade do servidor deixa de ser conferida.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      {#if notice}
+        <p class="qg-dialog__notice" role="status">{notice}</p>
+      {/if}
+
+      {#if errors.form}
+        <p class="qg-dialog__error" role="alert" tabindex="-1" data-form-error>
+          <span class="qg-field__error-mark" aria-hidden="true">!</span>
+          <span>
+            {errors.form}
+            {#if sessionExpired}
+              <!-- Guarda também o que foi alterado depois do aviso. -->
+              <a href="/login" onclick={goToLogin}>Entrar</a>
+            {/if}
+          </span>
+        </p>
+      {/if}
+
+      <!-- Anuncia os erros dos campos para leitores de tela. -->
+      <p class="visually-hidden" aria-live="polite">
+        {[errors.name, errors.url].filter(Boolean).join(' ')}
+      </p>
+
+      <footer class="qg-dialog__footer">
+        {#if edited && onremove}
+          <button
+            bind:this={removeButton}
+            type="button"
+            class="qg-button qg-button--danger qg-dialog__footer-start"
+            disabled={submitting}
+            aria-haspopup="dialog"
+            onclick={remove}
+          >
+            Remover serviço
+          </button>
+        {/if}
+        <button type="button" class="qg-button" disabled={submitting} onclick={() => dialog?.close()}>
+          Cancelar
+        </button>
+        <button type="submit" class="qg-button qg-button--primary" disabled={submitting}>
+          {submitting ? 'Salvando…' : submitLabel}
+        </button>
+      </footer>
+    </form>
+  </div>
+</dialog>

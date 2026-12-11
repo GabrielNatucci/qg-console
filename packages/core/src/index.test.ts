@@ -43,7 +43,9 @@ describe('openDatabase', () => {
   it('é idempotente: reabrir não reaplica migrações nem perde dados', () => {
     const path = join(directory, 'qg.sqlite');
     const first = openDatabase(path);
-    first.prepare('INSERT INTO services (name, url) VALUES (?, ?)').run('Jellyfin', 'http://jellyfin.lan');
+    first
+      .prepare('INSERT INTO services (dashboard_id, position, name, url) VALUES (1, 0, ?, ?)')
+      .run('Jellyfin', 'http://jellyfin.lan');
     first.close();
 
     const second = openDatabase(path);

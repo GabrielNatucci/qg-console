@@ -1,0 +1,56 @@
+import type { EditedService, ServiceFormValues } from '$lib/service-view';
+
+/** Formulário de serviço interrompido por uma sessão expirada. */
+export interface ServiceDraft {
+  values: ServiceFormValues;
+  /** Serviço em edição; ausente no cadastro. */
+  service?: EditedService;
+}
+
+// Uma chave só: o rascunho mais recente (cadastro ou edição) substitui o anterior.
+const KEY = 'qg:draft:service';
+
+export function saveServiceDraft(draft: ServiceDraft) {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(draft));
+  } catch {
+    // Sem armazenamento disponível (modo privado, bloqueio): o rascunho se perde.
+  }
+}
+
+/** Lê e apaga o rascunho guardado, se houver um válido. */
+export function takeServiceDraft(): ServiceDraft | undefined {
+  let draft: { values?: Partial<Record<keyof ServiceFormValues, unknown>>; service?: Partial<EditedService> } | null;
+  try {
+    const raw = sessionStorage.getItem(KEY);
+    sessionStorage.removeItem(KEY);
+    draft = raw ? JSON.parse(raw) : null;
+  } catch {
+    return undefined;
+  }
+  const name = draft?.values?.name;
+  const url = draft?.values?.url;
+  if (typeof name !== 'string' || typeof url !== 'string') return undefined;
+  const monitoring = draft?.values?.monitoring;
+  const ignoreTlsErrors = draft?.values?.ignoreTlsErrors;
+  const values: ServiceFormValues = {
+    name,
+    url,
+    monitoring: typeof monitoring === 'boolean' ? monitoring : true,
+    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false
+  };
+  const service = draft?.service;
+  if (service && typeof service.id === 'number' && typeof service.name === 'string') {
+    return { values, service: { id: service.id, name: service.name } };
+  }
+  return { values };
+}
+
+/** Apaga o rascunho guardado, se houver. */
+export function clearServiceDraft() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // Sem armazenamento disponível: não há rascunho.
+  }
+}

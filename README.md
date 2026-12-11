@@ -57,6 +57,54 @@ docker compose exec web node packages/core/dist/cli/reset-admin-password.js
 
 **Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
 
+## Serviços
+
+Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, use o botão **＋** (Adicionar serviço) na barra superior ou, com o painel vazio, o botão do estado vazio:
+
+- **Nome do serviço:** até 60 caracteres;
+- **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
+
+O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.
+
+Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
+
+## Status ao vivo
+
+O worker checa em segundo plano os serviços com **Verificar disponibilidade** ligado (opção do modal, ligada por padrão) e o painel atualiza os cartões a cada 10 segundos, sem recarregar a página. Cada cartão mostra um destes status, sempre em texto:
+
+| Status | Quando |
+| --- | --- |
+| **Online · 12 ms** | O serviço respondeu com HTTP abaixo de 500 (inclusive 401 e 404), com a latência até a resposta |
+| **Offline** | Erro de conexão, timeout, HTTP 5xx (com a latência da resposta), certificado inválido ou endereço bloqueado |
+| **Pendente** | Ainda não houve checagem (serviço novo ou com URL alterada) |
+| **Desativado** | A verificação de disponibilidade está desligada |
+| **Desatualizado** | A última checagem tem mais de 3 intervalos mais o timeout (100 s no padrão); o worker pode estar parado |
+
+**Configuração** (variáveis do `.env`, lidas pelo worker):
+
+| Variável | Padrão | Significado |
+| --- | --- | --- |
+| `QG_CHECK_INTERVAL` | `30` | Segundos entre o fim de uma checagem e a próxima, por serviço (5 a 3600) |
+| `QG_CHECK_TIMEOUT` | `10` | Segundos até desistir de uma checagem (1 a 60, no máximo o intervalo) |
+| `QG_CHECK_CONCURRENCY` | `5` | Checagens simultâneas (1 a 50) |
+
+**Regras de rede das checagens:**
+
+- só `http://` e `https://`, com no máximo 5 redirecionamentos, todos também http/https;
+- TLS verificado por padrão. Para certificados autoassinados, marque **Ignorar erros de certificado** no modal do serviço;
+- endereços de metadados de nuvem (`169.254.169.254`, `fd00:ec2::254` e outros, inclusive escritos como IPv4 embutido em IPv6) são bloqueados. A regra vale para o IP efetivamente usado em cada conexão, inclusive depois de redirecionamentos e de nomes que resolvem para esses endereços;
+- loopback e rede local continuam permitidos.
+
+Editar a URL, ligar o monitoramento ou mudar a opção de certificado apaga o último resultado e o cartão fica **Pendente** até a próxima checagem; desligar o monitoramento deixa o cartão **Desativado**. Nos dois casos, respostas de checagens que ainda estavam em andamento são descartadas.
+
+**Serviços no próprio host do Docker.** Dentro do container, `localhost` é o próprio worker. Para checar serviços publicados só no `localhost` do host, rode o worker com a rede do host, num `compose.override.yaml`:
+
+```yaml
+services:
+  worker:
+    network_mode: host
+```
+
 ## Desenvolvimento com Docker
 
 ```sh
@@ -81,7 +129,7 @@ npm test
 
 O comando compila o `@qg/core` e roda os testes de cada workspace (`packages/core`, `apps/worker` e `apps/web`). Os arquivos de teste ficam ao lado do código, com o sufixo `.test.ts`. Para rodar só um workspace, use por exemplo `npm test -w @qg/core`. O worker e o web importam o `@qg/core` compilado, então rode `npm run build -w @qg/core` antes de testá-los isoladamente. Em modo de observação, use `npx vitest` dentro da pasta do workspace.
 
-O smoke test valida a stack do Compose de pé, incluindo os cartões e os status do painel:
+O smoke test valida a stack do Compose de pé, incluindo os cartões, o login e o cadastro de serviços (defina `QG_ADMIN_PASSWORD` com a senha do admin para testar a parte que exige login):
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml up --build --wait
@@ -105,13 +153,13 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe o painel **Homelab** no tema **Estação**, com nove serviços de exemplo e dados fixos definidos em `apps/web/src/lib/mock-services.ts`. Os botões de edição da barra superior só aparecem para o admin e continuam desabilitados até as issues que os implementam. Cadastro de serviços, monitoramento real, preferências, widgets e outros temas ficam para as próximas etapas.
+A página inicial exibe o painel **Homelab** no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel** e **Configurações** só aparecem para o admin e continuam desabilitados até as issues que os implementam. Preferências, widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem com os serviços de exemplo. Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login, cadastra, edita e remove serviços de teste e espera o worker marcar os status ao vivo (online, offline, metadados bloqueados e desativado). Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |
