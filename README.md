@@ -107,7 +107,7 @@ Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos 
 Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets do painel atual:
 
 - **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
-- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura; a opção **Colunas** do Editar painel vale para os retangulares.
+- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome, grupo e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
 - **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
 O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).

@@ -32,15 +32,17 @@
     return `${hint} Última verificação às ${time}.`;
   });
   const tint = $derived(tints[service.id % tints.length]);
+  const square = $derived(shape === 'square');
 </script>
 
 <article class="card" class:card--square={shape === 'square'} aria-labelledby="service-{service.id}">
   <div class="card__header">
     <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
-      <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
+      <!-- No cartão quadrado, nome e grupo cortam em uma linha; o title mostra o texto inteiro. -->
+      <h3 id="service-{service.id}" class="card__name" title={square ? service.name : undefined}>{service.name}</h3>
       {#if service.group}
-        <p class="card__group"><span class="visually-hidden">Grupo:</span> {service.group}</p>
+        <p class="card__group" title={square ? service.group : undefined}><span class="visually-hidden">Grupo:</span> {service.group}</p>
       {/if}
     </div>
     <p class="status status--{service.status}" title={statusHint}>
@@ -293,16 +295,16 @@
       'link link link'
       'status status status';
     align-items: start;
-    gap: 0.375rem 0.375rem;
+    /* Espaços verticais justos, como no design, para o conteúdo caber no quadrado. */
+    gap: 0 0.375rem;
     /*
-     * Quadrado na largura da coluna (a célula da grade é um container); cresce
-     * quando o nome ocupa mais linhas, e os cartões da mesma linha ficam com a
-     * mesma altura.
+     * Quadrado na largura da coluna (a célula da grade é um container). Nome,
+     * grupo e endereço ocupam uma linha cada, então o conteúdo sempre cabe.
      */
     flex: 1;
     min-width: 0;
     min-height: 100cqi;
-    padding: 0.8125rem 0.875rem 0.75rem;
+    padding: 0.8125rem 0.875rem 0.5rem;
   }
 
   .card--square .card__header {
@@ -312,7 +314,8 @@
   .card--square .card__link {
     grid-area: link;
     min-width: 0;
-    padding-top: 0.375rem;
+    margin-top: 0.25rem;
+    padding-top: 0.3125rem;
     border-top: 1px solid var(--qg-color-border);
   }
 
@@ -339,21 +342,33 @@
 
   .card--square .card__title {
     grid-area: title;
+    min-width: 0;
     margin-top: 0.125rem;
   }
 
+  .card--square .card__name,
+  .card--square .card__group {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Alturas de linha fixas: o conteúdo cabe no quadrado (--qg-square-card-size). */
   .card--square .card__name {
     font-size: 0.8125rem;
+    line-height: 1.3;
   }
 
   .card--square .card__group {
     font-size: 0.6875rem;
+    line-height: 1.35;
   }
 
   .card--square .card__host {
     min-width: 0;
     overflow: hidden;
-    font-size: 0.6875rem;
+    font-size: 0.625rem;
+    line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -361,7 +376,19 @@
   .card--square .status {
     grid-area: status;
     align-self: end;
-    margin-top: 0;
+    margin-top: 0.3125rem;
     font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+
+  /* Na densidade compacta, o quadrado é menor: ícone e margens encolhem junto. */
+  :global(.services--compact) .card--square {
+    padding: 0.625rem 0.75rem 0.4375rem;
+  }
+
+  :global(.services--compact) .card--square .card__icon {
+    width: 1.875rem;
+    height: 1.875rem;
+    font-size: 1.125rem;
   }
 </style>

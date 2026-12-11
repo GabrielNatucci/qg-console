@@ -13,7 +13,7 @@
   import { takeServiceDraft } from '$lib/service-draft';
   import { goto } from '$app/navigation';
   import { navigating } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { Dashboard, DashboardSummary } from '@qg/core';
   import type { DashboardSettings } from '$lib/appearance-view';
   import type { Availability } from '$lib/availability';
@@ -78,6 +78,12 @@
   // O servidor já entrega o HTML com o tema; aqui ele acompanha a prévia e a troca de painel.
   $effect(() => {
     document.documentElement.dataset.theme = appearance.theme;
+  });
+  // Ao sair do painel (por exemplo, para o login com o modal aberto), fica o tema
+  // salvo, não o da prévia, como num carregamento direto da página seguinte.
+  const savedTheme = $derived(storedSettings.appearance.theme);
+  onDestroy(() => {
+    if (typeof document !== 'undefined') document.documentElement.dataset.theme = savedTheme;
   });
 
   const dashboardName = $derived(dashboard.name);
@@ -422,7 +428,7 @@
   .services--square.services--compact {
     --qg-grid-column-gap: 0.625rem;
     --qg-grid-row-gap: 0.625rem;
-    --qg-square-card-size: 7.25rem;
+    --qg-square-card-size: 7.75rem;
   }
 
   .services--compact {
