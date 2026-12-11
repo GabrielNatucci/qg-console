@@ -69,6 +69,8 @@
     if (submitting) event.preventDefault();
   }
 
+  // Os campos ficam bloqueados durante o envio (o FormData já foi montado), para
+  // nenhuma mudança feita nesse meio-tempo ser descartada em silêncio.
   const submit: SubmitFunction = () => {
     submitting = true;
     errors = {};
@@ -141,6 +143,7 @@
             name="columns"
             bind:value={values.columns}
             onchange={preview}
+            disabled={submitting}
             aria-invalid={errors.columns ? 'true' : undefined}
             aria-describedby={errors.columns ? `${id}-columns-error` : `${id}-columns-hint`}
           >
@@ -166,6 +169,7 @@
             name="density"
             bind:value={values.density}
             onchange={preview}
+            disabled={submitting}
             aria-invalid={errors.density ? 'true' : undefined}
             aria-describedby={errors.density ? `${id}-density-error` : undefined}
           >
