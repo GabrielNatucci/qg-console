@@ -103,10 +103,19 @@ function parseHealth(page) {
   return { online: count('online'), offline: count('offline'), registered: count('registered') };
 }
 
+/** O painel mostra Relógio e clima no lugar da faixa Saúde da rede. */
+function showsClock(page) {
+  return /data-widgets="clock-weather"/.test(page);
+}
+
 /** Os contadores da faixa batem com os cartões da mesma página. */
 function assertHealthMatchesCards(page, label) {
   const pageCards = parseCards(page);
   const health = parseHealth(page);
+  if (showsClock(page)) {
+    assert.equal(health, undefined, `${label}: com Relógio e clima, sem faixa Saúde da rede`);
+    return;
+  }
   if (pageCards.length === 0) {
     assert.equal(health, undefined, `${label}: sem serviços, sem faixa Saúde da rede`);
     return;
@@ -363,10 +372,13 @@ if (adminPassword) {
   const livePage = await (await fetch(origin)).text();
   const liveCards = parseCards(livePage);
   assertHealthMatchesCards(livePage, 'status ao vivo');
-  assert.match(livePage, /<h3[^>]*>Disponibilidade nas últimas 24 h<\/h3>/, 'gráfico de disponibilidade na faixa');
-  assert.ok([48, 49].includes((livePage.match(/class="chart__slot/g) ?? []).length), 'gráfico com um slot por intervalo');
-  const liveHealth = parseHealth(livePage);
-  assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
+  // Com Relógio e clima no primeiro painel, a faixa Saúde da rede não aparece.
+  if (!showsClock(livePage)) {
+    assert.match(livePage, /<h3[^>]*>Disponibilidade nas últimas 24 h<\/h3>/, 'gráfico de disponibilidade na faixa');
+    assert.ok([48, 49].includes((livePage.match(/class="chart__slot/g) ?? []).length), 'gráfico com um slot por intervalo');
+    const liveHealth = parseHealth(livePage);
+    assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
+  }
   const webCard = liveCards.find((item) => item.name === `${serviceName} web`);
   assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
   assert.equal(
@@ -432,8 +444,9 @@ if (adminPassword) {
   assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), 'estacao', 'o tema de um painel não muda o outro');
 
   // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
-  const widgetsOf = (page) => (/data-widgets="clock-weather"/.test(page) ? 'clock-weather' : 'health');
+  const widgetsOf = (page) => (showsClock(page) ? 'clock-weather' : 'health');
   assert.equal(widgetsOf(otherPage), 'health', 'painel novo começa com Saúde da rede');
+  const homeWidgets = widgetsOf(homePage);
   assert.match(adminPage, /Conteúdo dos widgets[\s\S]*Saúde da rede[\s\S]*Relógio e clima/, 'modal oferece o conteúdo dos widgets');
   const clockFields = { theme: 'ambar', cardShape: 'square', widgets: 'clock-weather' };
   assert.equal(
@@ -447,7 +460,7 @@ if (adminPassword) {
   assert.equal(widgetsOf(clockPage), 'clock-weather', 'Relógio e clima persiste ao recarregar');
   assert.match(clockPage, /Hora local[\s\S]*<time[^>]*>\d{2}:\d{2}<\/time>[\s\S]*Clima em Recife/, 'relógio vem no HTML, sem depender do clima');
   assert.match(clockPage, /data-time-zone="America\/Recife"/, 'relógio usa o fuso salvo');
-  assert.equal(widgetsOf(await (await fetch(new URL(home, origin))).text()), 'health', 'os widgets de um painel não mudam o outro');
+  assert.equal(widgetsOf(await (await fetch(new URL(home, origin))).text()), homeWidgets, 'os widgets de um painel não mudam o outro');
   // O clima depende da internet: aqui só se confere que a API responde, com ou sem rede.
   const weatherResponse = await fetch(new URL(`/api/weather?dashboard=${otherPath.split('/').pop()}`, origin));
   assert.equal(weatherResponse.status, 200, 'API de clima responde 200');

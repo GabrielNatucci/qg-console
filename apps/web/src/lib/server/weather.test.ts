@@ -82,6 +82,19 @@ describe('createWeatherService', () => {
     await service.get('Recife');
     expect(fetcher).toHaveBeenCalledTimes(2);
 
+    let geocoding: unknown = { results: 'inválido' };
+    let clock = 0;
+    const flaky = createWeatherService(
+      vi.fn(async (input: URL | RequestInfo) =>
+        Response.json(new URL(String(input)).hostname.startsWith('geocoding') ? geocoding : FORECAST)
+      ) as typeof fetch,
+      () => clock
+    );
+    expect(await flaky.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
+    geocoding = { results: [{ ...SAO_PAULO, name: 'Recife' }] };
+    clock = FAILURE_TTL_MS;
+    expect(await flaky.get('Recife')).toMatchObject({ state: 'ok', city: 'Recife' });
+
     const broken = createWeatherService(fakeOpenMeteo(undefined, { current: {} }) as typeof fetch);
     expect(await broken.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
 

@@ -109,7 +109,8 @@
     // Sem resposta, a escolha pode ter sido gravada: recarrega os dados em segundo plano.
     if (uncertain) invalidateAll().catch(() => {});
     await tick();
-    dialog?.querySelector<HTMLElement>('[data-form-error]')?.focus();
+    // Foco no primeiro campo com erro (o erro é a descrição dele) ou no aviso geral.
+    dialog?.querySelector<HTMLElement>('[aria-invalid="true"], [data-form-error]')?.focus();
   }
 
   const submit: SubmitFunction = ({ controller }) => {
