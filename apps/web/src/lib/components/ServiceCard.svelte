@@ -33,23 +33,26 @@
   });
   const tint = $derived(tints[service.id % tints.length]);
   const square = $derived(shape === 'square');
+  const squareHint = $derived(
+    square ? [service.name, service.group, service.host].filter(Boolean).join(' · ') : undefined
+  );
 </script>
 
 <article class="card" class:card--square={shape === 'square'} aria-labelledby="service-{service.id}">
   <div class="card__header">
     <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
-      <!-- No cartão quadrado, nome e grupo cortam em uma linha; o title mostra o texto inteiro. -->
-      <h3 id="service-{service.id}" class="card__name" title={square ? service.name : undefined}>{service.name}</h3>
+      <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
       {#if service.group}
-        <p class="card__group" title={square ? service.group : undefined}><span class="visually-hidden">Grupo:</span> {service.group}</p>
+        <p class="card__group"><span class="visually-hidden">Grupo:</span> {service.group}</p>
       {/if}
     </div>
     <p class="status status--{service.status}" title={statusHint}>
       <span class="status__dot" aria-hidden="true"></span>
       <span class="visually-hidden">Status:</span>
       {statusLabel}
-      {#if service.latencyMs !== null}
+      <!-- O cartão quadrado não tem espaço para a latência (como no design). -->
+      {#if service.latencyMs !== null && !square}
         <span class="status__latency">· {service.latencyMs} ms</span>
       {/if}
     </p>
@@ -69,7 +72,9 @@
     {/if}
   </div>
 
-  <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer">
+  <!-- No cartão quadrado, nome, grupo e endereço cortam em uma linha: a dica do
+       link (que cobre o cartão) mostra o texto inteiro ao passar o mouse. -->
+  <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer" title={squareHint}>
     <span class="card__host">{service.host}</span>
     <span class="card__arrow" aria-hidden="true">↗</span>
     <span class="visually-hidden">(abrir {service.name} em nova aba)</span>
@@ -379,6 +384,7 @@
     margin-top: 0.3125rem;
     font-size: 0.6875rem;
     line-height: 1.3;
+    white-space: nowrap;
   }
 
   /* Na densidade compacta, o quadrado é menor: ícone e margens encolhem junto. */
