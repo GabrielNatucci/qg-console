@@ -72,6 +72,8 @@
     border-radius: 14px;
     background: var(--qg-color-band);
     color: var(--qg-color-on-band);
+    /* Contorno de foco claro sobre a faixa escura (o padrão some em alguns temas). */
+    --qg-color-focus: var(--qg-color-on-band);
   }
 
   .health__summary {
