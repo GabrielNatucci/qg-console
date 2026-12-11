@@ -69,6 +69,11 @@
       ? groupFilter
       : ''
   );
+  // Esquece o filtro que deixou de valer: se o grupo voltar a existir, a grade
+  // continua mostrando todos até o admin escolher de novo.
+  $effect(() => {
+    if (activeFilter !== groupFilter) groupFilter = '';
+  });
   const visibleServices = $derived(
     activeFilter === ''
       ? services

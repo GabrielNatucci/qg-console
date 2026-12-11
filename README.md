@@ -65,7 +65,7 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 - **Nome do serviço:** até 60 caracteres;
 - **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
-- **Grupo** (opcional): escolha um grupo que já existe no painel ou **＋ Novo grupo…** para digitar um nome (até 40 caracteres). Um nome que difere de um grupo existente só em maiúsculas e minúsculas entra no grupo existente;
+- **Grupo** (opcional): escolha um grupo que já existe no painel ou **＋ Novo grupo…** para digitar um nome (até 40 caracteres; "Sem grupo" e "Todos os grupos" são reservados para as opções do filtro). Um nome que difere de um grupo existente só em maiúsculas e minúsculas entra no grupo existente;
 - **Ícone** (opcional): escolha no catálogo embutido. Sem escolha, o cartão usa o ícone padrão.
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.

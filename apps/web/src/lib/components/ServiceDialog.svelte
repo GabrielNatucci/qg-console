@@ -86,6 +86,16 @@
   // Grupo enviado: o escolhido na lista ou o digitado.
   const groupValue = $derived(groupChoice === NEW_GROUP ? newGroup : groupChoice);
 
+  // O grupo escolhido sumiu da lista com o modal aberto (por exemplo, o último
+  // serviço dele foi removido em outra aba): passa para "Novo grupo" com o nome
+  // à vista, em vez de o seletor ficar em branco e enviar um grupo escondido.
+  $effect(() => {
+    if (groupChoice !== '' && groupChoice !== NEW_GROUP && !groups.includes(groupChoice)) {
+      newGroup = groupChoice;
+      groupChoice = NEW_GROUP;
+    }
+  });
+
   const id = $props.id();
 
   interface OpenOptions {
