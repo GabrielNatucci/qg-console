@@ -1,5 +1,6 @@
 <script lang="ts">
   import EditDashboardDialog from '$lib/components/EditDashboardDialog.svelte';
+  import ClockWeather from '$lib/components/ClockWeather.svelte';
   import NetworkHealth from '$lib/components/NetworkHealth.svelte';
   import NewDashboardDialog from '$lib/components/NewDashboardDialog.svelte';
   import RemoveDashboardDialog from '$lib/components/RemoveDashboardDialog.svelte';
@@ -13,7 +14,7 @@
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import type { Dashboard, DashboardSummary } from '@qg/core';
-  import type { DashboardAppearance } from '$lib/appearance-view';
+  import type { DashboardSettings } from '$lib/appearance-view';
   import type { Availability } from '$lib/availability';
   import type { DashboardLayout } from '$lib/layout-view';
   import { serviceGroups, type EditedService, type ServiceView } from '$lib/service-view';
@@ -56,15 +57,19 @@
     layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : data.dashboard.layout)
   );
 
-  // Aparência (tema e formato dos cartões): prévia do modal Configurações, a
-  // confirmada pelo servidor até os dados recarregarem, ou a salva.
+  // Configurações (tema, formato dos cartões e widgets): prévia do modal, as
+  // confirmadas pelo servidor até os dados recarregarem, ou as salvas.
   let settingsDialog: SettingsDialog | undefined = $state();
-  let appearancePreview: DashboardAppearance | undefined = $state();
-  let savedAppearance: { appearance: DashboardAppearance; base: typeof data.dashboard } | undefined = $state.raw();
-  const appearance = $derived(
-    appearancePreview ??
-      (savedAppearance?.base === data.dashboard ? savedAppearance.appearance : data.dashboard.appearance)
+  let settingsPreview: DashboardSettings | undefined = $state();
+  let savedSettings: { settings: DashboardSettings; base: typeof data.dashboard } | undefined = $state.raw();
+  const storedSettings: DashboardSettings = $derived(
+    savedSettings?.base === data.dashboard
+      ? savedSettings.settings
+      : { appearance: data.dashboard.appearance, widgets: data.dashboard.widgets }
   );
+  const settings = $derived(settingsPreview ?? storedSettings);
+  const appearance = $derived(settings.appearance);
+  const widgets = $derived(settings.widgets);
 
   // O servidor já entrega o HTML com o tema; aqui ele acompanha a prévia e a troca de painel.
   $effect(() => {
@@ -208,7 +213,7 @@
   {loginHref}
   onAddService={openAddDialog}
   onEditDashboard={openLayoutDialog}
-  onSettings={() => settingsDialog?.open(appearance)}
+  onSettings={() => settingsDialog?.open(storedSettings)}
   onNewDashboard={() => newDashboardDialog?.open()}
 />
 
@@ -218,7 +223,14 @@
     <p class="page__subtitle">Seus serviços na rede local</p>
   </header>
 
-  {#if services.length > 0}
+  {#if widgets.content === 'clock-weather'}
+    <ClockWeather
+      dashboardId={data.dashboard.id}
+      timeZone={widgets.timeZone}
+      city={widgets.weatherCity}
+      savedCity={storedSettings.widgets.weatherCity}
+    />
+  {:else if services.length > 0}
     <NetworkHealth {services} {availability} />
   {/if}
 
@@ -319,8 +331,8 @@
     bind:this={settingsDialog}
     {dashboardName}
     {loginHref}
-    onpreview={(preview) => (appearancePreview = preview)}
-    onsaved={(saved) => (savedAppearance = { appearance: saved, base: data.dashboard })}
+    onpreview={(preview) => (settingsPreview = preview)}
+    onsaved={(saved) => (savedSettings = { settings: saved, base: data.dashboard })}
     fallbackFocus={() => document.getElementById('settings-button')}
   />
   <EditDashboardDialog

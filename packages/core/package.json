@@ -6,7 +6,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./icons": "./dist/icons.js",
-    "./appearance": "./dist/appearance.js"
+    "./appearance": "./dist/appearance.js",
+    "./widgets": "./dist/widgets.js"
   },
   "scripts": {
     "build": "tsc",

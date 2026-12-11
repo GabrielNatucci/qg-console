@@ -45,7 +45,7 @@ describe('migração 003', () => {
   it('cria o painel padrão Homelab', () => {
     const database = openDatabase(path);
     try {
-      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab', layout: { columns: 3, density: 'comfortable' }, appearance: { theme: 'estacao', cardShape: 'rectangular' } });
+      expect(getDefaultDashboard(database)).toEqual({ id: 1, name: 'Homelab', layout: { columns: 3, density: 'comfortable' }, appearance: { theme: 'estacao', cardShape: 'rectangular' }, widgets: { content: 'health', timeZone: 'America/Sao_Paulo', weatherCity: 'São Paulo' } });
     } finally {
       database.close();
     }

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [sveltekit()],
-  ssr: { external: ['@qg/core', '@qg/core/icons', '@qg/core/appearance'] },
+  ssr: { external: ['@qg/core', '@qg/core/icons', '@qg/core/appearance', '@qg/core/widgets'] },
   test: {
     name: 'web',
     include: ['src/**/*.test.ts'],

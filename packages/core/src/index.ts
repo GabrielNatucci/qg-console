@@ -10,6 +10,7 @@ export * from './icons.js';
 export * from './layout.js';
 export * from './monitoring.js';
 export * from './services.js';
+export * from './widgets.js';
 
 export const migrations = [
   '001_services.sql',
@@ -19,7 +20,8 @@ export const migrations = [
   '005_check_history.sql',
   '006_dashboard_layout.sql',
   '007_service_groups_icons.sql',
-  '008_dashboard_appearance.sql'
+  '008_dashboard_appearance.sql',
+  '009_dashboard_widgets.sql'
 ];
 
 let database: DatabaseSync | undefined;

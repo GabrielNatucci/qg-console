@@ -12,9 +12,13 @@ describe('SettingsDialog', () => {
       [...html.matchAll(new RegExp(`<input[^>]*name="${name}"[^>]*value="([^"]+)"`, 'g'))].map((match) => match[1]);
     expect(radios('theme')).toEqual(['estacao', 'obsidiana', 'mare', 'ambar']);
     expect(radios('cardShape')).toEqual(['rectangular', 'square']);
+    expect(radios('widgets')).toEqual(['health', 'clock-weather']);
     const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    for (const label of ['Tema', 'Estação', 'Obsidiana', 'Maré', 'Âmbar', 'Formato dos cartões', 'Retangulares', 'Quadrados']) {
+    for (const label of ['Tema', 'Estação', 'Obsidiana', 'Maré', 'Âmbar', 'Formato dos cartões', 'Retangulares', 'Quadrados', 'Conteúdo dos widgets', 'Saúde da rede', 'Relógio e clima']) {
       expect(text).toContain(label);
     }
+    // Fuso e cidade só aparecem com Relógio e clima escolhido.
+    expect(html).not.toContain('name="timeZone"');
+    expect(html).not.toContain('name="weatherCity"');
   });
 });

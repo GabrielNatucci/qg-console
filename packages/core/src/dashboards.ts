@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { CardShape, DashboardAppearance, Theme } from './appearance.js';
 import type { DashboardLayout, Density } from './layout.js';
+import type { DashboardWidgets, WidgetContent } from './widgets.js';
 
 export interface Dashboard {
   id: number;
@@ -9,6 +10,8 @@ export interface Dashboard {
   layout: DashboardLayout;
   /** Tema e formato dos cartões. */
   appearance: DashboardAppearance;
+  /** Conteúdo da faixa de widgets, fuso do relógio e cidade do clima. */
+  widgets: DashboardWidgets;
 }
 
 /** Tamanho máximo do nome de um painel, em caracteres. */
@@ -51,16 +54,20 @@ interface DashboardRow {
   density: Density;
   theme: Theme;
   card_shape: CardShape;
+  widgets: WidgetContent;
+  time_zone: string;
+  weather_city: string;
 }
 
-const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, theme, card_shape';
+const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, theme, card_shape, widgets, time_zone, weather_city';
 
 function toDashboard(row: DashboardRow): Dashboard {
   return {
     id: row.id,
     name: row.name,
     layout: { columns: row.grid_columns, density: row.density },
-    appearance: { theme: row.theme, cardShape: row.card_shape }
+    appearance: { theme: row.theme, cardShape: row.card_shape },
+    widgets: { content: row.widgets, timeZone: row.time_zone, weatherCity: row.weather_city }
   };
 }
 

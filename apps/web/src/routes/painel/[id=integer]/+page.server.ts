@@ -9,11 +9,13 @@ import {
   renameDashboard,
   updateDashboardAppearance,
   updateDashboardLayout,
+  updateDashboardWidgets,
   updateService,
   validateAppearanceInput,
   validateDashboardName,
   validateLayoutInput,
-  validateServiceInput
+  validateServiceInput,
+  validateWidgetsInput
 } from '@qg/core';
 import { fail } from '@sveltejs/kit';
 import { formId, formText, loadDashboard, parseDashboardId, serviceFormValues } from '$lib/server/services';
@@ -119,12 +121,42 @@ export const actions: Actions = {
     const data = await request.formData();
     const values = { theme: formText(data, 'theme'), cardShape: formText(data, 'cardShape') };
     const result = validateAppearanceInput(values);
-    if (!result.ok) return fail(400, { values, errors: result.errors });
+    const database = getDatabase();
+    const dashboardId = routeDashboardId(params);
+    const dashboard = getDashboard(database, dashboardId);
 
-    if (!updateDashboardAppearance(getDatabase(), routeDashboardId(params), result.value)) {
-      return fail(404, { values, errors: { form: missingDashboard } });
+    // Widgets são opcionais no envio. Com "Saúde da rede", o fuso e a cidade
+    // (campos ocultos nesse caso) ficam como estavam.
+    let widgets = dashboard?.widgets;
+    let widgetErrors = {};
+    if (data.has('widgets') && dashboard) {
+      const content = formText(data, 'widgets');
+      const clock = content === 'clock-weather';
+      const checked = validateWidgetsInput({
+        content,
+        timeZone: clock ? formText(data, 'timeZone') : dashboard.widgets.timeZone,
+        weatherCity: clock ? formText(data, 'weatherCity') : dashboard.widgets.weatherCity
+      });
+      if (checked.ok) widgets = checked.value;
+      else widgetErrors = checked.errors;
     }
-    return { appearance: result.value };
+    if (!result.ok || Object.keys(widgetErrors).length > 0) {
+      return fail(400, { values, errors: { ...(result.ok ? {} : result.errors), ...widgetErrors } });
+    }
+    if (!dashboard || !widgets) return fail(404, { values, errors: { form: missingDashboard } });
+
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      const found =
+        updateDashboardAppearance(database, dashboardId, result.value) &&
+        updateDashboardWidgets(database, dashboardId, widgets);
+      database.exec(found ? 'COMMIT' : 'ROLLBACK');
+      if (!found) return fail(404, { values, errors: { form: missingDashboard } });
+    } catch (cause) {
+      database.exec('ROLLBACK');
+      throw cause;
+    }
+    return { appearance: result.value, widgets };
   },
 
   createDashboard: async ({ request, locals }) => {
