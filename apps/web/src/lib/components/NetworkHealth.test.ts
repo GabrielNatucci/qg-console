@@ -21,6 +21,7 @@ const HALF_HOUR = 30 * 60_000;
 const end = Date.UTC(2026, 11, 11, 15, 0);
 const buckets: AvailabilityBucket[] = Array.from({ length: 48 }, (_, index) => ({
   start: end - (48 - index) * HALF_HOUR,
+  end: end - (47 - index) * HALF_HOUR,
   total: 0,
   online: 0
 }));
@@ -61,7 +62,7 @@ describe('NetworkHealth', () => {
     expect(html).toMatch(/<h3[^>]*>Disponibilidade nas últimas 24 h<\/h3>/);
     expect(html).toMatch(/data-availability-total[^>]*>62,5%</);
     expect(html).toContain(
-      'aria-label="Disponibilidade nas últimas 24 h: 62,5% das checagens online. 1 intervalo de 30 min com falhas. 46 intervalos sem dados."'
+      'aria-label="Disponibilidade nas últimas 24 h: 62,5% das checagens online. 1 intervalo com falhas. 46 intervalos sem dados."'
     );
     expect(html.match(/data-percent="gap"/g)).toHaveLength(46);
     const bar = (percent: string) => html.match(new RegExp(`data-percent="${percent}"[^>]*>(?:<!--[^>]*-->)?(<span[^>]*>)`))?.[1];

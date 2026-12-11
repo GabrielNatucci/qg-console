@@ -23,7 +23,8 @@ export function overallPercent(buckets: Pick<AvailabilityBucket, 'total' | 'onli
  * uma única falha nunca apareça como 100%: `99,9%`, `100%`.
  */
 export function formatPercent(percent: number) {
-  const value = Math.floor(percent * 10) / 10;
+  // A margem evita que erros de ponto flutuante (29 / 100 * 100 = 28,999…) caiam uma casa.
+  const value = Math.floor(percent * 10 + 1e-9) / 10;
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value)}%`;
 }
 
@@ -32,23 +33,27 @@ const timeFormat = (timeZone?: string) =>
 
 /** Rótulo do eixo do gráfico, em fração da largura (0 = início, 1 = fim). */
 export interface AxisTick {
+  /** Horário da marca, em milissegundos desde a época Unix (único, serve de chave). */
+  time: number;
   label: string;
   position: number;
 }
+
+/** Passo da busca pelas marcas: todo fuso horário em uso tem deslocamento múltiplo de 15 min. */
+const TICK_STEP_MS = 15 * 60_000;
 
 /**
  * Marcas de 00:00, 06:00, 12:00 e 18:00 (no fuso de `timeZone`, o do navegador por
  * padrão) que caem dentro da janela, na posição real de cada horário.
  */
-export function axisTicks(availability: Pick<Availability, 'start' | 'end' | 'bucketMs'>, timeZone?: string) {
-  const { start, end, bucketMs } = availability;
+export function axisTicks(availability: Pick<Availability, 'start' | 'end'>, timeZone?: string) {
+  const { start, end } = availability;
   const format = timeFormat(timeZone);
   const ticks: AxisTick[] = [];
-  // Os intervalos começam em :00 ou :30, então toda hora cheia é um limite de intervalo.
-  for (let time = start; time < end; time += bucketMs) {
+  for (let time = Math.ceil(start / TICK_STEP_MS) * TICK_STEP_MS; time < end; time += TICK_STEP_MS) {
     const label = format.format(time);
     if (['00:00', '06:00', '12:00', '18:00'].includes(label)) {
-      ticks.push({ label, position: (time - start) / (end - start) });
+      ticks.push({ time, label, position: (time - start) / (end - start) });
     }
   }
   return ticks;
@@ -57,13 +62,24 @@ export function axisTicks(availability: Pick<Availability, 'start' | 'end' | 'bu
 const plural = (count: number, singular: string, pluralForm: string) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-/** Dica de um intervalo do gráfico: `14:00–14:30: 95% online (19 de 20 checagens)`. */
-export function describeBucket(bucket: AvailabilityBucket, bucketMs: number, timeZone?: string) {
+/** Horário de um intervalo: `14:00–14:30`. */
+export function bucketRange(bucket: Pick<AvailabilityBucket, 'start' | 'end'>, timeZone?: string) {
   const format = timeFormat(timeZone);
-  const range = `${format.format(bucket.start)}–${format.format(bucket.start + bucketMs)}`;
+  return `${format.format(bucket.start)}–${format.format(bucket.end)}`;
+}
+
+/** Checagens de um intervalo: `19 de 20 checagens online`, ou `sem dados`. */
+export function describeChecks(bucket: Pick<AvailabilityBucket, 'total' | 'online'>) {
+  if (bucket.total === 0) return 'sem dados';
+  return `${bucket.online} de ${plural(bucket.total, 'checagem online', 'checagens online')}`;
+}
+
+/** Dica de um intervalo do gráfico: `14:00–14:30: 95% online (19 de 20 checagens online)`. */
+export function describeBucket(bucket: AvailabilityBucket, timeZone?: string) {
+  const range = bucketRange(bucket, timeZone);
   const percent = bucketPercent(bucket);
   if (percent === null) return `${range}: sem dados`;
-  return `${range}: ${formatPercent(percent)} online (${bucket.online} de ${plural(bucket.total, 'checagem', 'checagens')})`;
+  return `${range}: ${formatPercent(percent)} online (${describeChecks(bucket)})`;
 }
 
 /** Resumo do gráfico para leitores de tela. */
@@ -73,7 +89,7 @@ export function describeAvailability(buckets: AvailabilityBucket[]) {
   const gaps = buckets.filter((bucket) => bucket.total === 0).length;
   const failing = buckets.filter((bucket) => bucket.total > 0 && bucket.online < bucket.total).length;
   const parts = [`Disponibilidade nas últimas 24 h: ${formatPercent(percent)} das checagens online.`];
-  if (failing > 0) parts.push(`${plural(failing, 'intervalo', 'intervalos')} de 30 min com falhas.`);
+  if (failing > 0) parts.push(`${plural(failing, 'intervalo', 'intervalos')} com falhas.`);
   if (gaps > 0) parts.push(`${plural(gaps, 'intervalo', 'intervalos')} sem dados.`);
   return parts.join(' ');
 }

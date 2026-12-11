@@ -3,8 +3,10 @@
   import {
     axisTicks,
     bucketPercent,
+    bucketRange,
     describeAvailability,
     describeBucket,
+    describeChecks,
     formatPercent,
     overallPercent,
     type Availability
@@ -22,16 +24,41 @@
     mounted = true;
   });
 
+  /** Largura aproximada de um rótulo do eixo (5 caracteres monoespaçados de 11 px) e folga entre rótulos. */
+  const LABEL_WIDTH = 32;
+  const LABEL_GAP = 6;
+  let axisWidth = $state(0);
+
   const total = $derived(overallPercent(availability.buckets));
   const summary = $derived(describeAvailability(availability.buckets));
-  // Marcas muito perto de "Agora" saem para os rótulos não se sobreporem.
-  const ticks = $derived(mounted ? axisTicks(availability).filter((tick) => tick.position < 0.9) : []);
+  const allTicks = $derived(mounted ? axisTicks(availability) : []);
+  // Rótulos que colidiriam com "Agora" saem; a linha vertical da marca continua.
+  const labeledTicks = $derived(
+    allTicks.filter((tick) => tick.position * axisWidth + LABEL_WIDTH / 2 + LABEL_GAP <= axisWidth - LABEL_WIDTH)
+  );
+  // O primeiro e o último intervalos podem ser parciais: a largura acompanha a duração.
+  const columns = $derived(
+    availability.buckets.map((bucket) => `${(bucket.end - bucket.start) / availability.bucketMs}fr`).join(' ')
+  );
   const bars = $derived(
     availability.buckets.map((bucket) => ({
       start: bucket.start,
       percent: bucketPercent(bucket),
-      hint: mounted ? describeBucket(bucket, availability.bucketMs) : undefined
+      hint: mounted ? describeBucket(bucket) : undefined
     }))
+  );
+  // Do mais recente ao mais antigo, para a tabela de detalhes.
+  const rows = $derived(
+    mounted
+      ? availability.buckets
+          .map((bucket) => ({
+            start: bucket.start,
+            range: bucketRange(bucket),
+            percent: bucketPercent(bucket),
+            checks: describeChecks(bucket)
+          }))
+          .reverse()
+      : []
   );
 </script>
 
@@ -42,10 +69,10 @@
   </div>
 
   <div class="chart__plot" role="img" aria-label={summary}>
-    {#each ticks as tick (tick.label)}
+    {#each allTicks as tick (tick.time)}
       <span class="chart__vline" style:left="{tick.position * 100}%"></span>
     {/each}
-    <div class="chart__bars">
+    <div class="chart__bars" style:grid-template-columns={columns}>
       {#each bars as bar (bar.start)}
         <div class="chart__slot" title={bar.hint} data-percent={bar.percent ?? 'gap'}>
           {#if bar.percent !== null}
@@ -60,14 +87,42 @@
     </div>
   </div>
 
-  <div class="chart__axis" aria-hidden="true">
-    {#each ticks as tick (tick.label)}
-      <span class="chart__tick" class:chart__tick--start={tick.position < 0.04} style:left="{tick.position * 100}%">
+  <div class="chart__axis" aria-hidden="true" bind:clientWidth={axisWidth}>
+    {#each labeledTicks as tick (tick.time)}
+      <span class="chart__tick" class:chart__tick--start={tick.position * axisWidth < LABEL_WIDTH / 2} style:left="{tick.position * 100}%">
         {tick.label}
       </span>
     {/each}
     <span class="chart__tick chart__tick--now">Agora</span>
   </div>
+
+  {#if mounted}
+    <details class="chart__details">
+      <summary>Detalhes por intervalo</summary>
+      <!-- Rolável pelo teclado: o contêiner recebe foco. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="chart__table-wrap" tabindex="0" role="region" aria-label="Detalhes por intervalo">
+        <table class="chart__table">
+          <thead>
+            <tr>
+              <th scope="col">Horário</th>
+              <th scope="col">Online</th>
+              <th scope="col">Checagens</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row (row.start)}
+              <tr>
+                <th scope="row">{row.range}</th>
+                <td>{row.percent === null ? '—' : formatPercent(row.percent)}</td>
+                <td>{row.checks}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {/if}
 </div>
 
 <style>
@@ -119,8 +174,7 @@
   .chart__bars {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(48, minmax(0, 1fr));
-    gap: 2px;
+    column-gap: 2px;
     height: 100%;
   }
 
@@ -166,5 +220,47 @@
   .chart__tick--now {
     right: 0;
     transform: none;
+  }
+
+  .chart__details {
+    margin-top: var(--qg-space-2);
+    color: var(--qg-color-on-band-muted);
+    font-size: var(--qg-text-xs);
+  }
+
+  .chart__details summary {
+    width: fit-content;
+    cursor: pointer;
+    font-weight: var(--qg-weight-semibold);
+  }
+
+  .chart__table-wrap {
+    max-height: 12rem;
+    margin-top: var(--qg-space-2);
+    overflow: auto;
+    border-top: 1px solid var(--qg-color-band-divider);
+  }
+
+  .chart__table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--qg-color-on-band);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chart__table th,
+  .chart__table td {
+    padding: 0.25rem var(--qg-space-2) 0.25rem 0;
+    border-bottom: 1px solid var(--qg-color-band-divider);
+    text-align: left;
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .chart__table thead th {
+    position: sticky;
+    top: 0;
+    background: var(--qg-color-band);
+    color: var(--qg-color-on-band-muted);
+    font-weight: var(--qg-weight-semibold);
   }
 </style>
