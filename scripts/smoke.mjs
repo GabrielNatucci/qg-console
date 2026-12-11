@@ -380,7 +380,12 @@ if (adminPassword) {
     assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
   }
   const webCard = liveCards.find((item) => item.name === `${serviceName} web`);
-  assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
+  // O cartão quadrado não mostra a latência (como no design); o retangular mostra.
+  if (/data-card-shape="square"/.test(livePage)) {
+    assert.match(webCard.statusText, /^Status: Online$/, 'cartão quadrado online sem latência');
+  } else {
+    assert.match(webCard.statusText, /^Status: Online · \d+ ms$/, 'cartão online mostra a latência');
+  }
   assert.equal(
     liveCards.find((item) => item.name === `${serviceName} desligado`).statusText,
     'Status: Desativado',
