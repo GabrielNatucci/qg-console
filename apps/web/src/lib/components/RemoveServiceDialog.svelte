@@ -7,9 +7,11 @@
   interface Props {
     /** Para onde o foco vai depois de remover, quando o cartão já saiu da grade. */
     fallbackFocus?: () => HTMLElement | null;
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
   }
 
-  let { fallbackFocus }: Props = $props();
+  let { fallbackFocus, loginHref = '/login' }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let cancelButton: HTMLButtonElement | undefined = $state();
@@ -130,7 +132,7 @@
           <span>
             {error}
             {#if sessionExpired}
-              <a href="/login" onclick={() => onLogin?.()}>Entrar</a>
+              <a href={loginHref} onclick={() => onLogin?.()}>Entrar</a>
             {/if}
           </span>
         </p>

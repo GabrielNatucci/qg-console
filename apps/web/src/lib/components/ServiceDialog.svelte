@@ -29,6 +29,10 @@
     keepDraft?: boolean;
     /** Grupos já usados no painel, oferecidos no campo Grupo. */
     groups?: string[];
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
+    /** Painel do formulário, guardado no rascunho para retomá-lo só nele. */
+    dashboardId?: number;
   }
 
   let {
@@ -39,7 +43,9 @@
     fallbackFocus,
     onremove,
     keepDraft = false,
-    groups = []
+    groups = [],
+    loginHref = '/login',
+    dashboardId
   }: Props = $props();
 
   const emptyValues: ServiceFormValues = {
@@ -134,7 +140,11 @@
 
   function saveDraft() {
     if (!keepDraft) return;
-    saveServiceDraft({ values: { ...$state.snapshot(values), group: groupValue }, service: $state.snapshot(edited) });
+    saveServiceDraft({
+      values: { ...$state.snapshot(values), group: groupValue },
+      service: $state.snapshot(edited),
+      dashboardId
+    });
   }
 
   function focusFirstField() {
@@ -441,7 +451,7 @@
             {errors.form}
             {#if sessionExpired}
               <!-- Guarda também o que foi alterado depois do aviso. -->
-              <a href="/login" onclick={goToLogin}>Entrar</a>
+              <a href={loginHref} onclick={goToLogin}>Entrar</a>
             {/if}
           </span>
         </p>

@@ -1,9 +1,11 @@
 import {
   displayHost,
   getAvailability,
+  getDashboard,
   getDatabase,
   getDefaultDashboard,
   getWorkerStatus,
+  listDashboards,
   listServices,
   serviceStatus,
   staleAfterMs,
@@ -76,17 +78,36 @@ export function serviceFormValues(data: FormData) {
   return values;
 }
 
-/**
- * Painel padrão, seus serviços prontos para a grade (com o status calculado agora)
- * e a disponibilidade das últimas 24 horas.
- */
-export function loadDashboard(now = Date.now()) {
-  const database = getDatabase();
-  const dashboard = getDefaultDashboard(database);
+/** Caminho de um painel, que pode ser favoritado. */
+export const dashboardPath = (id: number) => `/painel/${id}`;
+
+/** Painel aberto em `/`: o primeiro do seletor. */
+export function defaultDashboardId() {
+  const dashboard = getDefaultDashboard(getDatabase());
   if (!dashboard) error(500, 'Nenhum painel cadastrado.');
+  return dashboard.id;
+}
+
+/** Lê o id do painel de um parâmetro de rota ou de busca; inválido vira `undefined`. */
+export function parseDashboardId(raw: string | null | undefined) {
+  if (!raw || !/^[1-9]\d{0,15}$/.test(raw)) return undefined;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+/**
+ * Um painel, a lista de painéis do seletor, os serviços prontos para a grade
+ * (com o status calculado agora) e a disponibilidade das últimas 24 horas.
+ * Responde 404 se o painel não existir.
+ */
+export function loadDashboard(dashboardId: number, now = Date.now()) {
+  const database = getDatabase();
+  const dashboard = getDashboard(database, dashboardId);
+  if (!dashboard) error(404, 'Painel não encontrado.');
   const staleAfter = staleAfterMs(getWorkerStatus(database));
   return {
     dashboard,
+    dashboards: listDashboards(database),
     services: listServices(database, dashboard.id).map((service) => toServiceView(service, now, staleAfter)),
     availability: getAvailability(database, dashboard.id, now)
   };

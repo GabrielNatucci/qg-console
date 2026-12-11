@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export * from './auth.js';
+export * from './dashboards.js';
 export * from './history.js';
 export * from './icons.js';
 export * from './layout.js';
