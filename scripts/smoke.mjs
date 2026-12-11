@@ -226,9 +226,19 @@ if (adminPassword) {
   }
   assert.ok(statuses[`${serviceName} web`].latencyMs >= 0, 'serviço online informa a latência');
 
+  // Disponibilidade em 24 h: o worker grava o histórico e o polling devolve o agregado.
+  const { availability } = await (await fetch(new URL('/api/services', origin))).json();
+  assert.equal(availability.buckets.length, 48, 'disponibilidade: 48 intervalos de 30 min');
+  assert.equal(availability.end - availability.start, 24 * 60 * 60_000, 'disponibilidade: janela de 24 h');
+  const current = availability.buckets.at(-1);
+  assert.ok(current.total >= 3 && current.online >= 1, 'disponibilidade: o intervalo atual tem as checagens recentes');
+  assert.ok(current.online < current.total, 'disponibilidade: as checagens offline entram no agregado');
+
   const livePage = await (await fetch(origin)).text();
   const liveCards = parseCards(livePage);
   assertHealthMatchesCards(livePage, 'status ao vivo');
+  assert.match(livePage, /<h3[^>]*>Disponibilidade nas últimas 24 h<\/h3>/, 'gráfico de disponibilidade na faixa');
+  assert.equal((livePage.match(/class="chart__slot/g) ?? []).length, 48, 'gráfico com 48 intervalos');
   const liveHealth = parseHealth(livePage);
   assert.ok(liveHealth.online >= 1 && liveHealth.offline >= 2, 'Saúde da rede conta os serviços online e offline');
   const webCard = liveCards.find((item) => item.name === `${serviceName} web`);

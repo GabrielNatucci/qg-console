@@ -1,9 +1,18 @@
-import { closeDatabase, getDatabase, setWorkerStatus } from '@qg/core';
+import {
+  CHECK_HISTORY_RETENTION_MS,
+  closeDatabase,
+  getDatabase,
+  pruneCheckSamples,
+  setWorkerStatus
+} from '@qg/core';
 import { readConfig, type WorkerConfig } from './config.js';
 import { Scheduler, type SchedulerOptions } from './scheduler.js';
 
 /** Frequência com que o agendador procura checagens vencidas. */
 export const TICK_MS = 1_000;
+
+/** Frequência da limpeza do histórico de checagens. */
+export const PRUNE_INTERVAL_MS = 60 * 60_000;
 
 export interface Worker {
   /** Cancela as checagens em andamento, para o loop e fecha o banco. */
@@ -53,6 +62,20 @@ export function startWorker(options: StartOptions = {}): Worker {
   tick();
   const timer = setInterval(tick, TICK_MS);
 
+  // Apaga as amostras mais antigas que a retenção, para o banco não crescer sem limite.
+  const prune = () => {
+    try {
+      const removed = pruneCheckSamples(database, Date.now() - CHECK_HISTORY_RETENTION_MS);
+      if (removed > 0 && options.log !== false) {
+        console.log(`[qg-worker] Histórico: ${removed} amostras antigas apagadas.`);
+      }
+    } catch (error) {
+      console.error('[qg-worker] Falha ao limpar o histórico:', error);
+    }
+  };
+  prune();
+  const pruneTimer = setInterval(prune, PRUNE_INTERVAL_MS);
+
   if (options.log !== false) {
     console.log(
       `[qg-worker] Checando a cada ${config.intervalMs / 1000} s, timeout de ${config.timeoutMs / 1000} s, ` +
@@ -65,6 +88,7 @@ export function startWorker(options: StartOptions = {}): Worker {
     stop() {
       stopping ??= (async () => {
         clearInterval(timer);
+        clearInterval(pruneTimer);
         await scheduler.stop();
         closeDatabase();
       })();

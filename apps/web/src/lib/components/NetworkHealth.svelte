@@ -1,14 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AvailabilityChart from '$lib/components/AvailabilityChart.svelte';
+  import type { Availability } from '$lib/availability';
   import { describeLastCheck, describeOthers, formatCount, summarizeHealth } from '$lib/network-health';
   import type { ServiceView } from '$lib/service-view';
 
   interface Props {
     /** Os mesmos serviços exibidos na grade, atualizados pelo polling. */
     services: ServiceView[];
+    /** Disponibilidade do painel nas últimas 24 h, atualizada pelo mesmo polling. */
+    availability: Availability;
   }
 
-  let { services }: Props = $props();
+  let { services, availability }: Props = $props();
 
   const health = $derived(summarizeHealth(services));
   const others = $derived(describeOthers(health));
@@ -51,6 +55,12 @@
       </p>
     {/if}
   </div>
+
+  <span class="health__divider" aria-hidden="true"></span>
+
+  <div class="health__chart">
+    <AvailabilityChart {availability} />
+  </div>
 </section>
 
 <style>
@@ -66,8 +76,22 @@
 
   .health__summary {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
+  }
+
+  .health__divider {
+    flex-shrink: 0;
+    width: 1px;
+    margin: 0.1875rem 0 0;
+    background: var(--qg-color-band-divider);
+  }
+
+  .health__chart {
+    flex: 0 1 32.25rem;
+    min-width: 0;
+    padding-top: 0.125rem;
   }
 
   .health__title {
@@ -123,9 +147,25 @@
     font-weight: var(--qg-weight-medium);
   }
 
-  @media (max-width: 40rem) {
+  /* Em telas menores, o gráfico vai para baixo dos contadores. */
+  @media (max-width: 60rem) {
     .health {
       flex-direction: column;
+    }
+
+    .health__divider {
+      width: auto;
+      height: 1px;
+      margin: 0;
+    }
+
+    .health__chart {
+      flex-basis: auto;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .health {
       padding: var(--qg-space-4);
     }
 

@@ -1,5 +1,6 @@
 import {
   displayHost,
+  getAvailability,
   getDatabase,
   getDefaultDashboard,
   getWorkerStatus,
@@ -63,7 +64,10 @@ export function serviceFormValues(data: FormData) {
   return values;
 }
 
-/** Painel padrão e seus serviços prontos para a grade, com o status calculado agora. */
+/**
+ * Painel padrão, seus serviços prontos para a grade (com o status calculado agora)
+ * e a disponibilidade das últimas 24 horas.
+ */
 export function loadDashboard(now = Date.now()) {
   const database = getDatabase();
   const dashboard = getDefaultDashboard(database);
@@ -71,6 +75,7 @@ export function loadDashboard(now = Date.now()) {
   const staleAfter = staleAfterMs(getWorkerStatus(database));
   return {
     dashboard,
-    services: listServices(database, dashboard.id).map((service) => toServiceView(service, now, staleAfter))
+    services: listServices(database, dashboard.id).map((service) => toServiceView(service, now, staleAfter)),
+    availability: getAvailability(database, dashboard.id, now)
   };
 }

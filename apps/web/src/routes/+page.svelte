@@ -6,6 +6,7 @@
   import TopBar from '$lib/components/TopBar.svelte';
   import { takeServiceDraft } from '$lib/service-draft';
   import { onMount } from 'svelte';
+  import type { Availability } from '$lib/availability';
   import type { EditedService, ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
 
@@ -17,6 +18,7 @@
   // Começa com os dados da página e é trocado pelo polling; volta aos dados da
   // página sempre que eles mudam (por exemplo, depois de salvar um serviço).
   let services: ServiceView[] = $derived(data.services);
+  let availability: Availability = $derived(data.availability);
 
   let addDialog: ServiceDialog | undefined = $state();
   let editDialog: ServiceDialog | undefined = $state();
@@ -60,9 +62,12 @@
           signal: AbortSignal.timeout(POLL_MS - 1_000)
         });
         if (!response.ok) return;
-        const body = (await response.json()) as { services: ServiceView[] };
+        const body = (await response.json()) as { services: ServiceView[]; availability: Availability };
         // Descarta a resposta se a página recarregou os dados enquanto ela vinha.
-        if (data.services === base) services = body.services;
+        if (data.services === base) {
+          services = body.services;
+          availability = body.availability;
+        }
       } catch {
         // Sem conexão com o painel: tenta de novo no próximo ciclo.
       } finally {
@@ -104,7 +109,7 @@
   </header>
 
   {#if services.length > 0}
-    <NetworkHealth {services} />
+    <NetworkHealth {services} {availability} />
   {/if}
 
   <section aria-labelledby="services-heading">
