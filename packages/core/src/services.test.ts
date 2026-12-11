@@ -346,6 +346,10 @@ describe('grupos e ícones', () => {
       }
     });
     expect(validateServiceInput({ ...base, group: 'a\u0007b' })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
+    // Nomes das opções fixas do filtro ficariam iguais a elas na lista.
+    for (const group of ['Sem grupo', ' sem  GRUPO ', 'Todos os grupos']) {
+      expect(validateServiceInput({ ...base, group })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
+    }
   });
 
   it('grava grupo e ícone no cadastro e lista os grupos do painel', () => {

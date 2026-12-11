@@ -11,6 +11,10 @@ export const MAX_SERVICE_URL_LENGTH = 2048;
 /** Tamanho máximo do nome de um grupo, em caracteres. */
 export const MAX_GROUP_NAME_LENGTH = 40;
 
+// Rótulos das opções fixas do filtro e do campo Grupo: um grupo com esse nome
+// ficaria igual à opção na lista.
+const RESERVED_GROUP_NAMES = ['sem grupo', 'todos os grupos'];
+
 export interface Dashboard {
   id: number;
   name: string;
@@ -138,6 +142,9 @@ function validateGroup(raw: unknown): string | null | { error: string } {
   }
   if (CONTROL_CHARACTERS.test(group)) {
     return { error: 'O nome do grupo não pode ter caracteres de controle.' };
+  }
+  if (RESERVED_GROUP_NAMES.includes(group.toLocaleLowerCase('pt-BR'))) {
+    return { error: `"${group}" é o nome de uma opção do filtro. Escolha outro nome para o grupo.` };
   }
   return group;
 }
