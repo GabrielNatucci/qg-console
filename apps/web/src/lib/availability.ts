@@ -62,26 +62,135 @@ export function axisTicks(availability: Pick<Availability, 'start' | 'end'>, tim
 const plural = (count: number, singular: string, pluralForm: string) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-/** Horário de um intervalo: `14:00–14:30`. */
-export function bucketRange(bucket: Pick<AvailabilityBucket, 'start' | 'end'>, timeZone?: string) {
-  const format = timeFormat(timeZone);
-  return `${format.format(bucket.start)}–${format.format(bucket.end)}`;
+/** Formatos de um fuso, reaproveitados entre chamadas (`undefined` é o fuso do navegador). */
+interface ZoneFormats {
+  time: Intl.DateTimeFormat;
+  date: Intl.DateTimeFormat;
+  offsetName: Intl.DateTimeFormat;
+  wallClock: Intl.DateTimeFormat;
+}
+
+const zoneFormats = new Map<string | undefined, ZoneFormats>();
+
+function formatsFor(timeZone?: string): ZoneFormats {
+  let formats = zoneFormats.get(timeZone);
+  if (!formats) {
+    formats = {
+      time: timeFormat(timeZone),
+      date: new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone }),
+      offsetName: new Intl.DateTimeFormat('pt-BR', { timeZoneName: 'shortOffset', timeZone }),
+      wallClock: new Intl.DateTimeFormat('en-US', {
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+        hourCycle: 'h23',
+        timeZone
+      })
+    };
+    zoneFormats.set(timeZone, formats);
+  }
+  return formats;
+}
+
+/** Deslocamento do fuso em `time`, em milissegundos (horário local − UTC). */
+function zoneOffset(formats: ZoneFormats, time: number) {
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(formats.wallClock.formatToParts(time).find((item) => item.type === type)?.value);
+  const second = Math.floor(time / 1000) * 1000;
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return wall - second;
+}
+
+/** Nome curto do deslocamento: `GMT-4`, `GMT+5:45`. */
+function offsetName(formats: ZoneFormats, time: number) {
+  return formats.offsetName.formatToParts(time).find((part) => part.type === 'timeZoneName')?.value ?? '';
+}
+
+/** Distância maior que qualquer mudança de deslocamento em uso (a maior é de 2 h). */
+const TRANSITION_SEARCH_MS = 3 * 60 * 60_000;
+
+/**
+ * O horário local de `time` acontece duas vezes (o relógio volta no fim do
+ * horário de verão)? Procura o outro instante com o mesmo horário local usando
+ * o deslocamento de antes e de depois.
+ */
+function isRepeatedWallTime(formats: ZoneFormats, time: number) {
+  const offset = zoneOffset(formats, time);
+  for (const probe of [time - TRANSITION_SEARCH_MS, time + TRANSITION_SEARCH_MS]) {
+    const other = zoneOffset(formats, probe);
+    if (other === offset) continue;
+    const twin = time + offset - other;
+    if (twin !== time && zoneOffset(formats, twin) === other) return true;
+  }
+  return false;
+}
+
+interface RangeParts {
+  start: string;
+  end: string;
+  startOffset: string;
+  endOffset: string;
+  /** Algum extremo é um horário repetido ou o deslocamento muda dentro do intervalo. */
+  ambiguous: boolean;
+  date: string;
+}
+
+function rangeParts(bucket: Pick<AvailabilityBucket, 'start' | 'end'>, formats: ZoneFormats): RangeParts {
+  const startOffset = offsetName(formats, bucket.start);
+  const endOffset = offsetName(formats, bucket.end);
+  return {
+    start: formats.time.format(bucket.start),
+    end: formats.time.format(bucket.end),
+    startOffset,
+    endOffset,
+    ambiguous:
+      startOffset !== endOffset || isRepeatedWallTime(formats, bucket.start) || isRepeatedWallTime(formats, bucket.end),
+    date: formats.date.format(bucket.start)
+  };
+}
+
+function joinRange(parts: RangeParts, { offset = parts.ambiguous, date = false } = {}) {
+  let range = `${parts.start}–${parts.end}`;
+  if (parts.startOffset !== parts.endOffset) {
+    range = `${parts.start} (${parts.startOffset})–${parts.end} (${parts.endOffset})`;
+  } else if (offset) {
+    range = `${range} (${parts.startOffset})`;
+  }
+  return date ? `${parts.date} ${range}` : range;
 }
 
 /**
- * Horários dos intervalos. Quando o mesmo horário local aparece duas vezes (fim do
- * horário de verão), as duas ocorrências levam o deslocamento: `00:00–00:30 (GMT-4)`.
+ * Horário de um intervalo: `14:00–14:30`. Quando um extremo é um horário que se
+ * repete (fim do horário de verão) ou o deslocamento muda no meio do intervalo,
+ * o rótulo leva o deslocamento: `01:00–01:30 (GMT-4)`, `01:30 (GMT-4)–01:00 (GMT-5)`.
+ */
+export function bucketRange(bucket: Pick<AvailabilityBucket, 'start' | 'end'>, timeZone?: string) {
+  return joinRange(rangeParts(bucket, formatsFor(timeZone)));
+}
+
+/** Índices dos rótulos que aparecem mais de uma vez. */
+function repeated(labels: string[]) {
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return new Set(labels.flatMap((label, index) => ((counts.get(label) ?? 0) > 1 ? [index] : [])));
+}
+
+/**
+ * Horários dos intervalos, como `bucketRange`, sem rótulos repetidos: o mesmo
+ * horário em dias com deslocamentos diferentes leva o deslocamento e, se ainda
+ * assim repetir, o dia (`01/11 14:00–14:30`).
  */
 export function bucketRanges(buckets: Pick<AvailabilityBucket, 'start' | 'end'>[], timeZone?: string) {
-  const ranges = buckets.map((bucket) => bucketRange(bucket, timeZone));
-  const counts = new Map<string, number>();
-  for (const range of ranges) counts.set(range, (counts.get(range) ?? 0) + 1);
-  const offset = new Intl.DateTimeFormat('pt-BR', { timeZoneName: 'shortOffset', timeZone });
-  return ranges.map((range, index) => {
-    if (counts.get(range) === 1) return range;
-    const name = offset.formatToParts(buckets[index].start).find((part) => part.type === 'timeZoneName')?.value;
-    return name ? `${range} (${name})` : range;
-  });
+  const formats = formatsFor(timeZone);
+  const parts = buckets.map((bucket) => rangeParts(bucket, formats));
+  let ranges = parts.map((part) => joinRange(part));
+  let clashes = repeated(ranges);
+  ranges = ranges.map((range, index) => (clashes.has(index) ? joinRange(parts[index], { offset: true }) : range));
+  clashes = repeated(ranges);
+  return ranges.map((range, index) => (clashes.has(index) ? joinRange(parts[index], { date: true }) : range));
 }
 
 /** Checagens de um intervalo: `19 de 20 checagens online`, ou `sem dados`. */

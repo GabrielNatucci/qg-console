@@ -87,19 +87,65 @@ describe('describeBucket', () => {
       '14:00–14:10: sem dados'
     );
   });
+
+  it('leva os deslocamentos quando o relógio volta no meio do intervalo', () => {
+    const transition = Date.UTC(2026, 10, 1, 5, 30);
+    expect(describeBucket({ start: transition, end: transition + HALF_HOUR, total: 2, online: 2 }, 'America/New_York')).toBe(
+      '01:30 (GMT-4)–01:00 (GMT-5): 100% online (2 de 2 checagens online)'
+    );
+  });
 });
 
 describe('bucketRanges', () => {
-  it('mostra o deslocamento só nos horários repetidos do fim do horário de verão', () => {
+  const ranges = (starts: number[], timeZone: string, length = HALF_HOUR) =>
+    bucketRanges(
+      starts.map((start) => ({ start, end: start + length })),
+      timeZone
+    );
+
+  it('mostra o deslocamento nos horários repetidos do fim do horário de verão', () => {
     // Em Cuba, 00:00–01:00 acontece duas vezes em 1º/11/2026 (04:00 e 05:00 UTC).
-    const starts = [Date.UTC(2026, 10, 1, 3, 30), Date.UTC(2026, 10, 1, 4, 0), Date.UTC(2026, 10, 1, 5, 0)];
-    const ranges = bucketRanges(
-      starts.map((start) => ({ start, end: start + HALF_HOUR })),
+    const result = ranges(
+      [Date.UTC(2026, 10, 1, 3, 0), Date.UTC(2026, 10, 1, 3, 30), Date.UTC(2026, 10, 1, 4, 0), Date.UTC(2026, 10, 1, 5, 0)],
       'America/Havana'
     );
-    expect(ranges[0]).toBe('23:30–00:00');
-    expect(ranges[1]).toMatch(/^00:00–00:30 \(GMT-4\)$/);
-    expect(ranges[2]).toMatch(/^00:00–00:30 \(GMT-5\)$/);
+    expect(result[0]).toBe('23:00–23:30');
+    // O fim, 00:00, também se repete.
+    expect(result[1]).toBe('23:30–00:00 (GMT-4)');
+    expect(result[2]).toBe('00:00–00:30 (GMT-4)');
+    expect(result[3]).toBe('00:00–00:30 (GMT-5)');
+  });
+
+  it('marca os extremos ambíguos e a volta do relógio em Nova York', () => {
+    // O relógio volta de 02:00 (GMT-4) para 01:00 (GMT-5) às 06:00 UTC de 1º/11/2026.
+    const starts = [4, 4.5, 5, 5.5, 6, 6.5, 7].map((hour) => Date.UTC(2026, 10, 1, 0, hour * 60));
+    expect(ranges(starts, 'America/New_York')).toEqual([
+      '00:00–00:30',
+      '00:30–01:00 (GMT-4)',
+      '01:00–01:30 (GMT-4)',
+      '01:30 (GMT-4)–01:00 (GMT-5)',
+      '01:00–01:30 (GMT-5)',
+      '01:30–02:00 (GMT-5)',
+      '02:00–02:30'
+    ]);
+  });
+
+  it('marca o salto do relógio no início do horário de verão', () => {
+    // Em Nova York, 02:00 (GMT-5) vira 03:00 (GMT-4) às 07:00 UTC de 8/3/2026.
+    const starts = [6, 6.5, 7].map((hour) => Date.UTC(2026, 2, 8, 0, hour * 60));
+    expect(ranges(starts, 'America/New_York')).toEqual(['01:00–01:30', '01:30 (GMT-5)–03:00 (GMT-4)', '03:00–03:30']);
+  });
+
+  it('distingue o mesmo horário em dias com deslocamentos diferentes', () => {
+    // A janela de 24 h que atravessa o início do horário de verão cobre 25 h no relógio.
+    const result = ranges([Date.UTC(2026, 2, 7, 20, 0), Date.UTC(2026, 2, 8, 19, 0)], 'America/New_York');
+    expect(result).toEqual(['15:00–15:30 (GMT-5)', '15:00–15:30 (GMT-4)']);
+  });
+
+  it('distingue pelo dia quando o horário e o deslocamento se repetem', () => {
+    const start = Date.UTC(2026, 11, 10, 17, 0);
+    const result = ranges([start, start + 24 * 60 * 60_000], 'America/Sao_Paulo', 10 * 60_000);
+    expect(result).toEqual(['10/12 14:00–14:10', '11/12 14:00–14:10']);
   });
 
   it('sem repetição, mostra só o horário', () => {
