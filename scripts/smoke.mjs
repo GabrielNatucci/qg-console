@@ -5,9 +5,17 @@ const origin = process.env.QG_ORIGIN ?? 'http://localhost:3000';
 const health = await fetch(new URL('/healthz', origin));
 assert.equal(health.status, 200, 'GET /healthz deve responder 200');
 
-const response = await fetch(origin);
-assert.equal(response.status, 200, 'GET / deve responder 200');
+// `/` abre o primeiro painel na rota dele, que pode ser favoritada.
+const root = await fetch(origin, { redirect: 'manual' });
+assert.equal(root.status, 307, 'GET / redireciona para o primeiro painel');
+const home = new URL(root.headers.get('location'), origin).pathname;
+assert.match(home, /^\/painel\/[1-9]\d*$/, 'rota do primeiro painel');
+
+const response = await fetch(new URL(home, origin));
+assert.equal(response.status, 200, `GET ${home} deve responder 200`);
 const html = await response.text();
+assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
+assert.equal((await fetch(new URL('/painel/999999', origin))).status, 404, 'painel inexistente responde 404');
 
 assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
@@ -110,7 +118,7 @@ const cards = parseCards(html);
 assertHealthMatchesCards(html, 'página inicial');
 if (cards.length === 0) {
   assert.match(html, /Nenhum serviço cadastrado/, 'estado vazio sem serviços');
-  assert.match(html, /<a href="\/login"[^>]*>Entre como admin<\/a>/, 'estado vazio convida o visitante a entrar');
+  assert.match(html, /<a href="\/login\?next=%2Fpainel%2F\d+"[^>]*>Entre como admin<\/a>/, 'estado vazio convida o visitante a entrar');
 }
 
 // Acesso de administrador.
@@ -118,7 +126,7 @@ const editLabels = ['Editar painel', 'Adicionar serviço', 'Configurações'];
 const hasEditActions = (page) => editLabels.every((label) => page.includes(`aria-label="${label}"`));
 
 assert.ok(!editLabels.some((label) => html.includes(`aria-label="${label}"`)), 'visitante não vê ações de edição');
-assert.match(html, /<a[^>]*href="\/login"[^>]*>Entrar<\/a>/, 'visitante vê o link Entrar');
+assert.match(html, /<a[^>]*href="\/login\?next=%2Fpainel%2F\d+"[^>]*>Entrar<\/a>/, 'visitante vê o link Entrar');
 
 const loginPage = await fetch(new URL('/login', origin));
 assert.equal(loginPage.status, 200, 'GET /login deve responder 200');
@@ -153,9 +161,9 @@ async function action(path, cookie, fields) {
   return { status: response.status, result: await response.json() };
 }
 
-const anonymousWrite = await post('/?/addService', { body: new URLSearchParams({ name: 'x' }) });
+const anonymousWrite = await post(`${home}?/addService`, { body: new URLSearchParams({ name: 'x' }) });
 assert.equal(anonymousWrite.status, 401, 'escrita sem sessão é recusada');
-const anonymousAction = await action('/?/addService', undefined, { name: 'x', url: 'http://x.lan' });
+const anonymousAction = await action(`${home}?/addService`, undefined, { name: 'x', url: 'http://x.lan' });
 assert.equal(anonymousAction.status, 401, 'cadastro sem sessão é recusado');
 assert.equal(anonymousAction.result.type, 'error', 'cadastro sem sessão: resultado de erro para o modal');
 
@@ -179,13 +187,13 @@ if (adminPassword) {
   assert.match(adminPage, /<dialog[^>]*>[\s\S]*Adicionar serviço/, 'modal de cadastro presente');
 
   // Cadastro de serviço pelo modal (mesmo formato de requisição do use:enhance).
-  const invalid = await action('/?/addService', cookie, { name: 'Smoke', url: 'smoke.lan:8080' });
+  const invalid = await action(`${home}?/addService`, cookie, { name: 'Smoke', url: 'smoke.lan:8080' });
   assert.equal(invalid.result.status, 400, 'URL sem esquema é recusada');
   assert.equal(invalid.result.type, 'failure', 'URL sem esquema: resultado de falha');
   assert.match(invalid.result.data, /http:\/\/ ou https:\/\//, 'URL sem esquema: mensagem clara');
 
   const serviceName = `Smoke ${Date.now()}`;
-  const created = await action('/?/addService', cookie, {
+  const created = await action(`${home}?/addService`, cookie, {
     name: serviceName,
     url: 'http://smoke.invalid:8080/painel'
   });
@@ -209,11 +217,11 @@ if (adminPassword) {
   const flat = JSON.parse(created.result.data);
   const id = String(flat[flat[0].saved]);
   assert.match(id, /^[1-9]\d*$/, 'cadastro devolve o id do serviço');
-  const invalidEdit = await action('/?/updateService', cookie, { id, name: serviceName, url: 'ftp://smoke.invalid' });
+  const invalidEdit = await action(`${home}?/updateService`, cookie, { id, name: serviceName, url: 'ftp://smoke.invalid' });
   assert.equal(invalidEdit.result.status, 400, 'edição com URL ftp:// é recusada');
 
   const editedName = `${serviceName} editado`;
-  const edited = await action('/?/updateService', cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/' });
+  const edited = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/' });
   assert.equal(edited.result.type, 'success', 'edição de serviço válida');
   const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
   assert.ok(afterEdit, 'cartão mostra o nome editado');
@@ -223,9 +231,9 @@ if (adminPassword) {
 
   // Grupos e ícones: persistem, aparecem no cartão e alimentam o filtro da grade.
   const groupName = `Smoke grupo ${Date.now()}`;
-  const badIcon = await action('/?/updateService', cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
+  const badIcon = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
   assert.equal(badIcon.result.status, 400, 'ícone fora do catálogo é recusado');
-  const grouped = await action('/?/updateService', cookie, {
+  const grouped = await action(`${home}?/updateService`, cookie, {
     id,
     name: editedName,
     url: 'https://smoke.invalid:8443/',
@@ -242,7 +250,7 @@ if (adminPassword) {
   assert.match(filter[1], /<option value=""[^>]*>Todos os grupos<\/option>/, 'filtro começa em Todos os grupos');
   assert.ok(filter[1].includes(`>${groupName.toUpperCase()}</option>`), 'filtro oferece o grupo cadastrado');
   // Mesmo nome com outra caixa reaproveita a grafia do grupo existente.
-  const sameGroup = await action('/?/addService', cookie, { name: `${serviceName} mesmo grupo`, url: 'http://smoke.invalid/', group: groupName.toLowerCase() });
+  const sameGroup = await action(`${home}?/addService`, cookie, { name: `${serviceName} mesmo grupo`, url: 'http://smoke.invalid/', group: groupName.toLowerCase() });
   assert.equal(sameGroup.result.type, 'success', 'cadastro no mesmo grupo');
   const sameGroupFlat = JSON.parse(sameGroup.result.data);
   const sameGroupId = String(sameGroupFlat[sameGroupFlat[0].saved]);
@@ -251,7 +259,7 @@ if (adminPassword) {
     groupName.toUpperCase(),
     'grupo com outra caixa usa a grafia existente'
   );
-  await action('/?/deleteService', cookie, { id: sameGroupId });
+  await action(`${home}?/deleteService`, cookie, { id: sameGroupId });
 
   // Layout da grade: salvo por painel, exige login e persiste ao recarregar.
   const gridLayout = (page) => {
@@ -265,23 +273,23 @@ if (adminPassword) {
   };
   const originalLayout = gridLayout(await (await fetch(origin)).text());
   assert.equal(originalLayout.style, originalLayout.columns, 'a grade usa as colunas salvas');
-  assert.match(adminPage, /<dialog[^>]*>[\s\S]*Editar painel[\s\S]*Salvar layout/, 'modal Editar painel presente');
+  assert.match(adminPage, /<dialog[^>]*>[\s\S]*Editar painel[\s\S]*Nome do painel[\s\S]*Salvar painel/, 'modal Editar painel presente');
   const editDashboardButton = adminPage.match(/<button[^>]*aria-label="Editar painel"[^>]*>/)?.[0];
   assert.ok(editDashboardButton && !/\sdisabled/.test(editDashboardButton), 'botão Editar painel habilitado');
 
-  const anonymousLayout = await action('/?/saveLayout', undefined, { columns: '1', density: 'compact' });
+  const anonymousLayout = await action(`${home}?/saveLayout`, undefined, { columns: '1', density: 'compact' });
   assert.equal(anonymousLayout.status, 401, 'salvar layout sem sessão é recusado');
-  const invalidLayout = await action('/?/saveLayout', cookie, { columns: '9', density: 'compact' });
+  const invalidLayout = await action(`${home}?/saveLayout`, cookie, { columns: '9', density: 'compact' });
   assert.equal(invalidLayout.result.status, 400, 'layout com colunas fora das opções é recusado');
   const newLayout = originalLayout.columns === '2' ? { columns: '1', density: 'compact' } : { columns: '2', density: 'compact' };
-  const savedLayout = await action('/?/saveLayout', cookie, newLayout);
+  const savedLayout = await action(`${home}?/saveLayout`, cookie, newLayout);
   assert.equal(savedLayout.result.type, 'success', 'salvar layout');
   assert.deepEqual(
     gridLayout(await (await fetch(origin)).text()),
     { ...newLayout, style: newLayout.columns },
     'layout salvo persiste ao recarregar'
   );
-  const restoredLayout = await action('/?/saveLayout', cookie, {
+  const restoredLayout = await action(`${home}?/saveLayout`, cookie, {
     columns: originalLayout.columns,
     density: originalLayout.density
   });
@@ -311,7 +319,7 @@ if (adminPassword) {
   for (const item of live) {
     const fields = { name: item.name, url: item.url, options: '1' };
     if (item.monitoring !== false) fields.monitoring = 'on';
-    const saved = await action('/?/addService', cookie, fields);
+    const saved = await action(`${home}?/addService`, cookie, fields);
     assert.equal(saved.result.type, 'success', `cadastro de ${item.name}`);
     const savedFlat = JSON.parse(saved.result.data);
     liveIds.push(String(savedFlat[savedFlat[0].saved]));
@@ -359,22 +367,58 @@ if (adminPassword) {
     'cartão sem monitoramento mostra Desativado'
   );
 
-  for (const liveId of liveIds) await action('/?/deleteService', cookie, { id: liveId });
+  for (const liveId of liveIds) await action(`${home}?/deleteService`, cookie, { id: liveId });
 
   // Remoção: o cartão sai da grade.
-  const removed = await action('/?/deleteService', cookie, { id });
+  const removed = await action(`${home}?/deleteService`, cookie, { id });
   assert.equal(removed.result.type, 'success', 'remoção de serviço');
   const afterRemove = parseCards(await (await fetch(origin)).text());
   assert.ok(!afterRemove.some((item) => item.name === editedName), 'cartão removido sai da grade');
+
+  // Vários painéis: cada um com seus serviços e layout, na própria rota.
+  const anonymousDashboard = await action(`${home}?/createDashboard`, undefined, { name: 'x' });
+  assert.equal(anonymousDashboard.status, 401, 'criar painel sem sessão é recusado');
+  const dashboardName = `Smoke painel ${Date.now()}`;
+  const newDashboard = await action(`${home}?/createDashboard`, cookie, { name: dashboardName });
+  assert.equal(newDashboard.result.type, 'success', 'criar painel');
+  const newDashboardFlat = JSON.parse(newDashboard.result.data);
+  const otherPath = `/painel/${newDashboardFlat[newDashboardFlat[0].created]}`;
+  const otherService = `${serviceName} outro painel`;
+  assert.equal(
+    (await action(`${otherPath}?/addService`, cookie, { name: otherService, url: 'http://smoke.invalid/' })).result.type,
+    'success',
+    'cadastro no painel novo'
+  );
+  assert.equal(
+    (await action(`${otherPath}?/saveLayout`, cookie, { columns: '1', density: 'compact' })).result.type,
+    'success',
+    'layout do painel novo'
+  );
+  const otherPage = await (await fetch(new URL(otherPath, origin))).text();
+  assert.match(otherPage, new RegExp(`<h1[^>]*>${dashboardName}</h1>`), 'a rota do painel novo abre direto nele');
+  assert.deepEqual(parseCards(otherPage).map((item) => item.name), [otherService], 'painel novo só tem os próprios serviços');
+  assert.equal(gridLayout(otherPage).columns, '1', 'painel novo usa o próprio layout');
+  const homePage = await (await fetch(new URL(home, origin))).text();
+  assert.ok(!parseCards(homePage).some((item) => item.name === otherService), 'serviço do painel novo não aparece no primeiro');
+  if (parseCards(homePage).length > 0) {
+    assert.deepEqual(gridLayout(homePage).columns, originalLayout.columns, 'layout do primeiro painel não muda');
+  }
+  assert.ok(homePage.includes(`>${dashboardName}</span>`), 'seletor lista o painel novo');
+  const renamed = await action(`${otherPath}?/saveLayout`, cookie, { name: `${dashboardName} 2`, columns: '1', density: 'compact' });
+  assert.equal(renamed.result.type, 'success', 'renomear painel');
+  assert.match(await (await fetch(new URL(otherPath, origin))).text(), new RegExp(`<h1[^>]*>${dashboardName} 2</h1>`), 'nome novo do painel');
+  const removedDashboard = await action(`${otherPath}?/deleteDashboard`, cookie, {});
+  assert.equal(removedDashboard.result.type, 'success', 'remover painel');
+  assert.equal((await fetch(new URL(otherPath, origin))).status, 404, 'painel removido some');
 
   const logoutResponse = await post('/logout', { cookie });
   assert.equal(logoutResponse.status, 303, 'logout redireciona');
 
   const afterLogout = await (await fetch(origin, { headers: { cookie } })).text();
   assert.ok(!hasEditActions(afterLogout), 'após logout as ações de edição somem');
-  assert.equal((await post('/?/addService', { cookie })).status, 401, 'sessão encerrada não escreve');
+  assert.equal((await post(`${home}?/addService`, { cookie })).status, 401, 'sessão encerrada não escreve');
   assert.equal(
-    (await post('/?/deleteService', { cookie, body: new URLSearchParams({ id: '1' }) })).status,
+    (await post(`${home}?/deleteService`, { cookie, body: new URLSearchParams({ id: '1' }) })).status,
     401,
     'sessão encerrada não remove'
   );

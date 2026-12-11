@@ -48,8 +48,8 @@ async function runHandle(request: Request, cookies = fakeCookies()) {
   return { event, resolve, response };
 }
 
-async function login(password: string, cookies = fakeCookies()) {
-  const request = formRequest('/login', { password });
+async function login(password: string, cookies = fakeCookies(), extra: Record<string, string> = {}) {
+  const request = formRequest('/login', { password, ...extra });
   const event = {
     request,
     url: new URL(request.url),
@@ -125,6 +125,13 @@ describe('login', () => {
       sameSite: 'lax',
       secure: false
     });
+  });
+
+  it('volta para o painel de onde veio, nunca para outro site', async () => {
+    const back = await login(PASSWORD, fakeCookies(), { next: '/painel/2' });
+    expect(back.thrown).toMatchObject({ status: 303, location: '/painel/2' });
+    const evil = await login(PASSWORD, fakeCookies(), { next: '//evil.example' });
+    expect(evil.thrown).toMatchObject({ status: 303, location: '/' });
   });
 
   it('com a senha errada recusa sem criar sessão', async () => {

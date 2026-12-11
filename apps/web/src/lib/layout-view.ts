@@ -23,7 +23,7 @@ export interface LayoutFormErrors {
 }
 
 /**
- * Prazo para o servidor responder ao Salvar layout. Passado o prazo, a requisição
+ * Prazo para o servidor responder ao Salvar painel. Passado o prazo, a requisição
  * é abortada e o modal volta a aceitar ações, sem afirmar se o layout foi gravado.
  */
 export const SAVE_TIMEOUT_MS = 15_000;
@@ -31,7 +31,7 @@ export const SAVE_TIMEOUT_MS = 15_000;
 const SAVE_FAILED = 'Não foi possível salvar o painel. Tente de novo.';
 const SAVE_UNCERTAIN = 'Sem resposta do servidor: o painel pode ter sido salvo ou não. Salve de novo para garantir.';
 
-/** O que o modal faz com a resposta (ou a falta dela) ao Salvar layout. */
+/** O que o modal faz com a resposta (ou a falta dela) ao Salvar painel. */
 export type LayoutSaveOutcome =
   | { kind: 'saved'; layout?: DashboardLayout }
   /** O servidor respondeu com erro ou recusou os dados. */
