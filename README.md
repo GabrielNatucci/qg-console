@@ -102,6 +102,17 @@ A grade mostra a prévia enquanto você escolhe. **Salvar painel** grava o nome 
 
 Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos e avisa que o painel pode ter sido salvo ou não: dá para salvar de novo ou cancelar, e a página recarrega o layout gravado em segundo plano.
 
+## Configurações: tema e formato dos cartões
+
+Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência do painel atual:
+
+- **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
+- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura; a opção **Colunas** do Editar painel vale para os retangulares.
+
+O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).
+
+Os temas só redefinem as cores dos tokens em `apps/web/src/lib/styles/theme.css`, com os valores das telas do design. Um teste (`theme.test.ts`) confere o contraste de cada tema: pelo menos 4,5:1 para texto e 3:1 para ícones, barras e foco.
+
 ## Status ao vivo
 
 O worker checa em segundo plano os serviços com **Verificar disponibilidade** ligado (opção do modal, ligada por padrão) e o painel atualiza os cartões a cada 10 segundos, sem recarregar a página. Cada cartão mostra um destes status, sempre em texto:
@@ -201,7 +212,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; **Configurações** continua desabilitado até a issue que o implementa. Widgets e outros temas ficam para as próximas etapas.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; Widgets como relógio, clima e recursos do servidor ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 

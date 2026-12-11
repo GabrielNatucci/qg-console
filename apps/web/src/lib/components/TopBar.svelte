@@ -8,6 +8,8 @@
     dashboardId?: number;
     /** Painéis do seletor, na ordem de criação. */
     dashboards?: { id: number; name: string }[];
+    /** Abre o modal Configurações. Sem ele, o botão fica desabilitado. */
+    onSettings?: () => void;
     /** Abre o modal Novo painel. Sem ele, o botão fica desabilitado. */
     onNewDashboard?: () => void;
     /** Link de Entrar, que volta para este painel depois do login. */
@@ -28,6 +30,7 @@
     onAddService,
     onEditDashboard,
     onNewDashboard,
+    onSettings,
     loginHref = '/login'
   }: Props = $props();
 
@@ -174,7 +177,16 @@
             <path d="M7 1v12M1 7h12" />
           </svg>
         </button>
-        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Configurações">
+        <button
+          id="settings-button"
+          type="button"
+          class="icon-button icon-button--active"
+          disabled={!onSettings}
+          title={onSettings ? 'Configurações' : comingSoon}
+          aria-label="Configurações"
+          aria-haspopup="dialog"
+          onclick={onSettings}
+        >
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
             <path
               d="M7 0h4l.8 2.8 1.3.8 2.9-.7 2 3.2-2.1 2.2v1.4l2.1 2.2-2 3.2-2.9-.7-1.3.8L11 18H7l-.8-2.8-1.3-.8-2.9.7-2-3.2 2.1-2.2V8.3L0 6.1l2-3.2 2.9.7 1.3-.8Z"

@@ -15,6 +15,7 @@ const response = await fetch(new URL(home, origin));
 assert.equal(response.status, 200, `GET ${home} deve responder 200`);
 const html = await response.text();
 assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
+assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema do painel');
 assert.equal((await fetch(new URL('/painel/999999', origin))).status, 404, 'painel inexistente responde 404');
 
 assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
@@ -404,6 +405,25 @@ if (adminPassword) {
     assert.deepEqual(gridLayout(homePage).columns, originalLayout.columns, 'layout do primeiro painel não muda');
   }
   assert.ok(homePage.includes(`>${dashboardName}</span>`), 'seletor lista o painel novo');
+  // Temas e formato dos cartões: salvos por painel e aplicados no HTML.
+  const themeOf = (page) => page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
+  const cardShapeOf = (page) => page.match(/<ul[^>]*class="services[^"]*"[^>]*data-card-shape="(\w+)"/)?.[1];
+  assert.equal(themeOf(otherPage), 'estacao', 'painel novo começa no tema Estação');
+  assert.equal(cardShapeOf(otherPage), 'rectangular', 'painel novo começa com cartões retangulares');
+  assert.match(adminPage, /<dialog[^>]*>[\s\S]*Configurações[\s\S]*Obsidiana[\s\S]*Maré[\s\S]*Âmbar[\s\S]*Quadrados/, 'modal Configurações presente');
+  const settingsButton = adminPage.match(/<button[^>]*aria-label="Configurações"[^>]*>/)?.[0];
+  assert.ok(settingsButton && !/\sdisabled/.test(settingsButton), 'botão Configurações habilitado');
+  assert.equal((await action(`${otherPath}?/saveAppearance`, undefined, { theme: 'mare', cardShape: 'square' })).status, 401, 'configurações sem sessão são recusadas');
+  assert.equal((await action(`${otherPath}?/saveAppearance`, cookie, { theme: 'neon', cardShape: 'square' })).result.status, 400, 'tema fora das opções é recusado');
+  for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
+    const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
+    assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
+    const themedPage = await (await fetch(new URL(otherPath, origin))).text();
+    assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
+    assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
+  }
+  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), 'estacao', 'o tema de um painel não muda o outro');
+
   const renamed = await action(`${otherPath}?/saveLayout`, cookie, { name: `${dashboardName} 2`, columns: '1', density: 'compact' });
   assert.equal(renamed.result.type, 'success', 'renomear painel');
   assert.match(await (await fetch(new URL(otherPath, origin))).text(), new RegExp(`<h1[^>]*>${dashboardName} 2</h1>`), 'nome novo do painel');

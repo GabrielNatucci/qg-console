@@ -5,11 +5,13 @@
 
   interface Props {
     service: ServiceView;
+    /** Formato do cartão: retangular (padrão) ou quadrado. */
+    shape?: 'rectangular' | 'square';
     /** Mostra o botão de edição (só para o admin). */
     onedit?: (service: ServiceView) => void;
   }
 
-  let { service, onedit }: Props = $props();
+  let { service, shape = 'rectangular', onedit }: Props = $props();
 
   const tints = ['lavender', 'sky', 'mint'] as const;
 
@@ -32,7 +34,7 @@
   const tint = $derived(tints[service.id % tints.length]);
 </script>
 
-<article class="card" aria-labelledby="service-{service.id}">
+<article class="card" class:card--square={shape === 'square'} aria-labelledby="service-{service.id}">
   <div class="card__header">
     <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
@@ -273,5 +275,81 @@
     font-size: var(--qg-text-base);
     font-weight: var(--qg-weight-bold);
     line-height: 1;
+  }
+
+  /*
+   * Cartão quadrado: ícone, editar e seta no topo; nome e grupo; endereço; status
+   * embaixo. Cabeçalho e link viram parte da grade do cartão (display: contents),
+   * sem mudar a ordem de leitura.
+   */
+  .card--square {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      'icon . edit arrow'
+      'title title title title'
+      'host host host host'
+      'status status status status';
+    align-items: start;
+    gap: 0.375rem 0.375rem;
+    /* Quadrado no tamanho base; cresce quando o nome ocupa mais linhas. */
+    min-height: var(--qg-square-card-size);
+    padding: 0.8125rem 0.875rem 0.75rem;
+  }
+
+  .card--square .card__header,
+  .card--square .card__link {
+    display: contents;
+  }
+
+  .card--square .card__icon {
+    grid-area: icon;
+    width: 2.125rem;
+    height: 2.125rem;
+    font-size: 1.25rem;
+  }
+
+  .card--square .card__edit {
+    grid-area: edit;
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .card--square .card__arrow {
+    grid-area: arrow;
+    align-self: center;
+    padding-left: 0.25rem;
+  }
+
+  .card--square .card__title {
+    grid-area: title;
+    margin-top: 0.125rem;
+  }
+
+  .card--square .card__name {
+    font-size: 0.8125rem;
+  }
+
+  .card--square .card__group {
+    font-size: 0.6875rem;
+  }
+
+  .card--square .card__host {
+    grid-area: host;
+    min-width: 0;
+    padding-top: 0.375rem;
+    border-top: 1px solid var(--qg-color-border);
+    overflow: hidden;
+    font-size: 0.6875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card--square .status {
+    grid-area: status;
+    align-self: end;
+    margin-top: 0;
+    font-size: 0.6875rem;
   }
 </style>

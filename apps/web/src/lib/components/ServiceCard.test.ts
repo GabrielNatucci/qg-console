@@ -87,4 +87,13 @@ describe('ServiceCard', () => {
     const html = renderCard(base, () => {});
     expect(html).toMatch(/<button[^>]*class="card__edit[^"]*"[^>]*aria-label="Editar Jellyfin"/);
   });
+
+  it('no formato quadrado mantém nome, grupo, endereço, status e link', () => {
+    const html = render(ServiceCard, { props: { service: { ...base, group: 'Mídia' }, shape: 'square' } }).body;
+    expect(html).toMatch(/<article class="card[^"]*card--square/);
+    expect(text(html)).toContain('Grupo: Mídia');
+    expect(text(html)).toContain('Status: Online');
+    expect(html).toMatch(/href="http:\/\/jellyfin\.lan:8096\/"[^>]*target="_blank"/);
+    expect(renderCard(base)).not.toContain('card--square');
+  });
 });

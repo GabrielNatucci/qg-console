@@ -45,16 +45,21 @@ function addService(fields: Record<string, string>, admin = true, dashboard = 1)
   return actions.addService({ request, url: new URL(request.url), locals: { admin }, params: { id: String(dashboard) } } as AnyEvent);
 }
 
-type ActionName = 'updateService' | 'deleteService' | 'saveLayout' | 'createDashboard' | 'deleteDashboard';
+type ActionName = 'updateService' | 'deleteService' | 'saveLayout' | 'saveAppearance' | 'createDashboard' | 'deleteDashboard';
 
 function runAction(name: ActionName, fields: Record<string, string>, admin = true, dashboard = 1) {
   const request = formRequest(`/painel/${dashboard}?/${name}`, fields);
   return actions[name]({ request, url: new URL(request.url), locals: { admin }, params: { id: String(dashboard) } } as AnyEvent);
 }
 
-function loadPage(dashboard = 1) {
-  return load({ locals: { admin: false }, params: { id: String(dashboard) } } as AnyEvent) as {
-    dashboard: { id: number; name: string; layout: { columns: number; density: string } };
+function loadPage(dashboard = 1, locals: Record<string, unknown> = { admin: false }) {
+  return load({ locals, params: { id: String(dashboard) } } as AnyEvent) as {
+    dashboard: {
+      id: number;
+      name: string;
+      layout: { columns: number; density: string };
+      appearance: { theme: string; cardShape: string };
+    };
     dashboards: { id: number; name: string }[];
     services: ServiceView[];
     availability: Availability;
@@ -409,5 +414,42 @@ describe('vários painéis', () => {
       expect(isActionFailure(result) && result.status, name).toBe(401);
     }
     expect(loadPage(1).dashboards).toEqual([{ id: 1, name: 'Homelab' }]);
+  });
+});
+
+describe('temas e formato dos cartões', () => {
+  it('salva por painel, persiste e define o tema da página', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    expect(await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office)).toEqual({
+      appearance: { theme: 'mare', cardShape: 'square' }
+    });
+    closeDatabase();
+    const locals: Record<string, unknown> = { admin: false };
+    expect(loadPage(office, locals).dashboard.appearance).toEqual({ theme: 'mare', cardShape: 'square' });
+    expect(locals.theme).toBe('mare');
+    expect(loadPage(1).dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
+  });
+
+  it('recusa valores fora das opções e exige login', async () => {
+    const invalid = await runAction('saveAppearance', { theme: 'neon', cardShape: 'square' });
+    expect(isActionFailure(invalid) && invalid.status).toBe(400);
+    const anonymous = await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, false);
+    expect(isActionFailure(anonymous) && anonymous.status).toBe(401);
+    expect(loadPage().dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
+  });
+
+  it('o hook escreve o tema do painel no HTML', async () => {
+    const request = new Request('http://qg.test/painel/1');
+    const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
+    let transformed = '';
+    await handle({
+      event,
+      resolve: async (_event, options) => {
+        event.locals.theme = 'obsidiana';
+        transformed = await options!.transformPageChunk!({ html: '<html data-theme="%qg.theme%">', done: true }) as string;
+        return new Response(transformed);
+      }
+    });
+    expect(transformed).toBe('<html data-theme="obsidiana">');
   });
 });

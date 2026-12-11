@@ -44,4 +44,11 @@ describe('TopBar', () => {
     expect(button).not.toContain('disabled');
     expect(button).toContain('aria-haspopup="dialog"');
   });
+
+  it('Configurações fica habilitado quando a página passa a ação', () => {
+    const settings = (html: string) => html.match(/<button[^>]*aria-label="Configurações"[^>]*>/)?.[0];
+    expect(settings(renderBar(true))).toContain('disabled');
+    const html = render(TopBar, { props: { dashboardName: 'Homelab', admin: true, onSettings: () => {} } }).body;
+    expect(settings(html)).not.toContain('disabled');
+  });
 });
