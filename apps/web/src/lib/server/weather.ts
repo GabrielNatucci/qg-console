@@ -95,7 +95,7 @@ async function geocode(fetcher: Fetch, city: string): Promise<Place | null> {
   url.searchParams.set('language', 'pt');
   url.searchParams.set('format', 'json');
   const body = (await getJson(fetcher, url)) as { results?: unknown };
-  if (body === null || typeof body !== 'object') throw new UnavailableError();
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new UnavailableError();
   // Sem resultados, o Open-Meteo omite `results`; qualquer outra coisa é resposta inválida.
   if (body.results !== undefined && !Array.isArray(body.results)) throw new UnavailableError();
   const results = (body.results ?? []) as Record<string, unknown>[];

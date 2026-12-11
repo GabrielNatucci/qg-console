@@ -97,6 +97,8 @@ describe('createWeatherService', () => {
 
     const empty = createWeatherService(fakeOpenMeteo({ results: [{}] }) as typeof fetch);
     expect(await empty.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
+    const list = createWeatherService(fakeOpenMeteo([]) as typeof fetch);
+    expect(await list.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
 
     const broken = createWeatherService(fakeOpenMeteo(undefined, { current: {} }) as typeof fetch);
     expect(await broken.get('Recife')).toMatchObject({ state: 'error', reason: 'unavailable' });
