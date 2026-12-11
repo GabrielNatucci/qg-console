@@ -16,7 +16,9 @@ assert.equal(response.status, 200, `GET ${home} deve responder 200`);
 const html = await response.text();
 assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
 assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema do painel');
-assert.equal((await fetch(new URL('/painel/999999', origin))).status, 404, 'painel inexistente responde 404');
+const missing = await fetch(new URL('/painel/999999', origin));
+assert.equal(missing.status, 404, 'painel inexistente responde 404');
+assert.match(await missing.text(), /<a[^>]*href="\/"[^>]*>Ir para o primeiro painel<\/a>/, 'página 404 leva de volta ao primeiro painel');
 
 assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
