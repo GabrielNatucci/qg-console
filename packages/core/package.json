@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./icons": "./dist/icons.js"
+  },
   "scripts": {
     "build": "tsc",
     "check": "tsc -p tsconfig.test.json",

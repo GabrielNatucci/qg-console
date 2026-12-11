@@ -37,6 +37,10 @@ export interface ServiceView {
   checkedAt: number | null;
   monitoring: boolean;
   ignoreTlsErrors: boolean;
+  /** Grupo do serviço; `null` sem grupo. */
+  group: string | null;
+  /** Chave do ícone no catálogo; `null` usa o ícone padrão. */
+  icon: string | null;
 }
 
 /** Campos do formulário de serviço, como o admin digitou. */
@@ -47,12 +51,18 @@ export interface ServiceFormValues {
   monitoring: boolean;
   /** Ignorar erros de certificado. */
   ignoreTlsErrors: boolean;
+  /** Grupo escolhido ou digitado; vazio = sem grupo. */
+  group: string;
+  /** Chave do ícone; vazio = ícone padrão. */
+  icon: string;
 }
 
 /** Mensagens de erro do formulário, por campo, e uma geral (`form`). */
 export interface ServiceFormErrors {
   name?: string;
   url?: string;
+  group?: string;
+  icon?: string;
   form?: string;
 }
 
@@ -60,4 +70,10 @@ export interface ServiceFormErrors {
 export interface EditedService {
   id: number;
   name: string;
+}
+
+/** Grupos usados pelos serviços, em ordem alfabética e sem repetição. */
+export function serviceGroups(services: Pick<ServiceView, 'group'>[]) {
+  const groups = new Set(services.map((service) => service.group).filter((group) => group !== null));
+  return [...groups].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }

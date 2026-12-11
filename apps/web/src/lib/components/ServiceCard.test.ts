@@ -12,7 +12,9 @@ const base: ServiceView = {
   latencyMs: null,
   checkedAt: null,
   monitoring: true,
-  ignoreTlsErrors: false
+  ignoreTlsErrors: false,
+  group: null,
+  icon: null
 };
 
 function renderCard(service: ServiceView, onedit?: (service: ServiceView) => void) {
@@ -29,8 +31,19 @@ describe('ServiceCard', () => {
     expect(html).toMatch(/href="http:\/\/jellyfin\.lan:8096\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
   });
 
-  it('usa a inicial do nome como ícone', () => {
-    expect(renderCard({ ...base, name: 'ônibus' })).toMatch(/card__icon[^>]*aria-hidden="true">Ô<\/span>/);
+  it('usa o ícone padrão quando o serviço não tem ícone', () => {
+    expect(renderCard(base)).toMatch(/card__icon[^>]*aria-hidden="true"><svg[^>]*data-icon="default"/);
+    expect(renderCard({ ...base, icon: 'antigo' })).toMatch(/data-icon="default"/);
+  });
+
+  it('mostra o ícone escolhido e o grupo', () => {
+    const html = renderCard({ ...base, icon: 'media', group: 'Mídia' });
+    expect(html).toMatch(/card__icon[^>]*aria-hidden="true"><svg[^>]*data-icon="media"/);
+    expect(text(html)).toContain('Grupo: Mídia');
+  });
+
+  it('sem grupo, não mostra a linha do grupo', () => {
+    expect(renderCard(base)).not.toContain('card__group');
   });
 
   it.each([
