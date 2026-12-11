@@ -3,7 +3,7 @@
   import {
     axisTicks,
     bucketPercent,
-    bucketRange,
+    bucketRanges,
     describeAvailability,
     describeBucket,
     describeChecks,
@@ -32,28 +32,39 @@
   const total = $derived(overallPercent(availability.buckets));
   const summary = $derived(describeAvailability(availability.buckets));
   const allTicks = $derived(mounted ? axisTicks(availability) : []);
-  // Rótulos que colidiriam com "Agora" saem; a linha vertical da marca continua.
-  const labeledTicks = $derived(
-    allTicks.filter((tick) => tick.position * axisWidth + LABEL_WIDTH / 2 + LABEL_GAP <= axisWidth - LABEL_WIDTH)
-  );
+  // Rótulos que colidiriam com "Agora" ou com o rótulo anterior (por exemplo, a
+  // meia-noite repetida no fim do horário de verão) saem; a linha vertical continua.
+  const labeledTicks = $derived.by(() => {
+    const kept: typeof allTicks = [];
+    let previousCenter = -Infinity;
+    for (const tick of allTicks) {
+      const center = Math.max(tick.position * axisWidth, LABEL_WIDTH / 2);
+      if (center + LABEL_WIDTH / 2 + LABEL_GAP > axisWidth - LABEL_WIDTH) continue;
+      if (center - previousCenter < LABEL_WIDTH + LABEL_GAP) continue;
+      kept.push(tick);
+      previousCenter = center;
+    }
+    return kept;
+  });
+  const ranges = $derived(mounted ? bucketRanges(availability.buckets) : []);
   // O primeiro e o último intervalos podem ser parciais: a largura acompanha a duração.
   const columns = $derived(
     availability.buckets.map((bucket) => `${(bucket.end - bucket.start) / availability.bucketMs}fr`).join(' ')
   );
   const bars = $derived(
-    availability.buckets.map((bucket) => ({
+    availability.buckets.map((bucket, index) => ({
       start: bucket.start,
       percent: bucketPercent(bucket),
-      hint: mounted ? describeBucket(bucket) : undefined
+      hint: mounted ? describeBucket(bucket, undefined, ranges[index]) : undefined
     }))
   );
   // Do mais recente ao mais antigo, para a tabela de detalhes.
   const rows = $derived(
     mounted
       ? availability.buckets
-          .map((bucket) => ({
+          .map((bucket, index) => ({
             start: bucket.start,
-            range: bucketRange(bucket),
+            range: ranges[index],
             percent: bucketPercent(bucket),
             checks: describeChecks(bucket)
           }))

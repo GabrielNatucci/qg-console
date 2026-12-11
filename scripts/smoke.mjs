@@ -201,6 +201,18 @@ if (adminPassword) {
     { name: `${serviceName} metadados`, url: 'http://169.254.169.254/latest/meta-data/', expected: 'offline' },
     { name: `${serviceName} desligado`, url: 'http://web:3000/healthz', expected: 'disabled', monitoring: false }
   ];
+  // Checagens já gravadas no intervalo atual, antes dos serviços deste smoke.
+  const getAvailability = async () => (await (await fetch(new URL('/api/services', origin))).json()).availability;
+  const recentSince = (await getAvailability()).buckets.at(-1).start;
+  const recentTotals = (availability) =>
+    availability.buckets
+      .filter((bucket) => bucket.start >= recentSince)
+      .reduce((sum, bucket) => ({ total: sum.total + bucket.total, online: sum.online + bucket.online }), {
+        total: 0,
+        online: 0
+      });
+  const recentBefore = recentTotals(await getAvailability());
+
   const liveIds = [];
   for (const item of live) {
     const fields = { name: item.name, url: item.url, options: '1' };
@@ -227,16 +239,16 @@ if (adminPassword) {
   assert.ok(statuses[`${serviceName} web`].latencyMs >= 0, 'serviço online informa a latência');
 
   // Disponibilidade em 24 h: o worker grava o histórico e o polling devolve o agregado.
-  const { availability } = await (await fetch(new URL('/api/services', origin))).json();
+  const availability = await getAvailability();
   assert.ok([48, 49].includes(availability.buckets.length), 'disponibilidade: intervalos de 30 min (o primeiro e o último podem ser parciais)');
   assert.equal(availability.end - availability.start, 24 * 60 * 60_000, 'disponibilidade: janela de 24 h');
-  // Soma a janela toda: logo depois de :00 ou :30, as checagens recentes podem estar no intervalo anterior.
-  const windowTotals = availability.buckets.reduce(
-    (sum, bucket) => ({ total: sum.total + bucket.total, online: sum.online + bucket.online }),
-    { total: 0, online: 0 }
-  );
-  assert.ok(windowTotals.total >= 3 && windowTotals.online >= 1, 'disponibilidade: a janela tem as checagens recentes');
-  assert.ok(windowTotals.online < windowTotals.total, 'disponibilidade: as checagens offline entram no agregado');
+  // Só os intervalos a partir do início deste smoke, que nunca saem da janela durante o teste
+  // (logo depois de :00 ou :30, as checagens novas podem estar em dois intervalos).
+  const recentAfter = recentTotals(availability);
+  const newOnline = recentAfter.online - recentBefore.online;
+  const newOffline = recentAfter.total - recentAfter.online - (recentBefore.total - recentBefore.online);
+  assert.ok(newOnline >= 1, `disponibilidade: checagens online novas no histórico (${newOnline})`);
+  assert.ok(newOffline >= 2, `disponibilidade: checagens offline novas no histórico (${newOffline})`);
 
   const livePage = await (await fetch(origin)).text();
   const liveCards = parseCards(livePage);

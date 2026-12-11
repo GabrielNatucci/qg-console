@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   axisTicks,
   bucketPercent,
+  bucketRanges,
   describeAvailability,
   describeBucket,
   formatPercent,
@@ -85,6 +86,25 @@ describe('describeBucket', () => {
     expect(describeBucket({ start, end: start + 10 * 60_000, total: 0, online: 0 }, 'America/Sao_Paulo')).toBe(
       '14:00–14:10: sem dados'
     );
+  });
+});
+
+describe('bucketRanges', () => {
+  it('mostra o deslocamento só nos horários repetidos do fim do horário de verão', () => {
+    // Em Cuba, 00:00–01:00 acontece duas vezes em 1º/11/2026 (04:00 e 05:00 UTC).
+    const starts = [Date.UTC(2026, 10, 1, 3, 30), Date.UTC(2026, 10, 1, 4, 0), Date.UTC(2026, 10, 1, 5, 0)];
+    const ranges = bucketRanges(
+      starts.map((start) => ({ start, end: start + HALF_HOUR })),
+      'America/Havana'
+    );
+    expect(ranges[0]).toBe('23:30–00:00');
+    expect(ranges[1]).toMatch(/^00:00–00:30 \(GMT-4\)$/);
+    expect(ranges[2]).toMatch(/^00:00–00:30 \(GMT-5\)$/);
+  });
+
+  it('sem repetição, mostra só o horário', () => {
+    const start = Date.UTC(2026, 11, 11, 17, 0);
+    expect(bucketRanges([{ start, end: start + HALF_HOUR }], 'America/Sao_Paulo')).toEqual(['14:00–14:30']);
   });
 });
 

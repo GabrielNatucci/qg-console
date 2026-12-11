@@ -68,6 +68,22 @@ export function bucketRange(bucket: Pick<AvailabilityBucket, 'start' | 'end'>, t
   return `${format.format(bucket.start)}–${format.format(bucket.end)}`;
 }
 
+/**
+ * Horários dos intervalos. Quando o mesmo horário local aparece duas vezes (fim do
+ * horário de verão), as duas ocorrências levam o deslocamento: `00:00–00:30 (GMT-4)`.
+ */
+export function bucketRanges(buckets: Pick<AvailabilityBucket, 'start' | 'end'>[], timeZone?: string) {
+  const ranges = buckets.map((bucket) => bucketRange(bucket, timeZone));
+  const counts = new Map<string, number>();
+  for (const range of ranges) counts.set(range, (counts.get(range) ?? 0) + 1);
+  const offset = new Intl.DateTimeFormat('pt-BR', { timeZoneName: 'shortOffset', timeZone });
+  return ranges.map((range, index) => {
+    if (counts.get(range) === 1) return range;
+    const name = offset.formatToParts(buckets[index].start).find((part) => part.type === 'timeZoneName')?.value;
+    return name ? `${range} (${name})` : range;
+  });
+}
+
 /** Checagens de um intervalo: `19 de 20 checagens online`, ou `sem dados`. */
 export function describeChecks(bucket: Pick<AvailabilityBucket, 'total' | 'online'>) {
   if (bucket.total === 0) return 'sem dados';
@@ -75,8 +91,7 @@ export function describeChecks(bucket: Pick<AvailabilityBucket, 'total' | 'onlin
 }
 
 /** Dica de um intervalo do gráfico: `14:00–14:30: 95% online (19 de 20 checagens online)`. */
-export function describeBucket(bucket: AvailabilityBucket, timeZone?: string) {
-  const range = bucketRange(bucket, timeZone);
+export function describeBucket(bucket: AvailabilityBucket, timeZone?: string, range = bucketRange(bucket, timeZone)) {
   const percent = bucketPercent(bucket);
   if (percent === null) return `${range}: sem dados`;
   return `${range}: ${formatPercent(percent)} online (${describeChecks(bucket)})`;
