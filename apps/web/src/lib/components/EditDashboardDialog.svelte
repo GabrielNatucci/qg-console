@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { tick } from 'svelte';
   import {
@@ -8,7 +9,10 @@
     DENSITY_LABELS,
     type DashboardLayout,
     type Density,
-    type LayoutFormErrors
+    type LayoutFormErrors,
+    type LayoutSaveOutcome,
+    layoutSaveOutcome,
+    saveDeadline
   } from '$lib/layout-view';
 
   interface Props {
@@ -18,11 +22,13 @@
      * `undefined` quando o modal fecha (a grade volta ao layout salvo).
      */
     onpreview: (layout: DashboardLayout | undefined) => void;
+    /** Recebe o layout que o servidor confirmou ter salvo, antes da recarga dos dados. */
+    onsaved: (layout: DashboardLayout) => void;
     /** Para onde o foco vai ao fechar, se o botão que abriu o modal sumiu da página. */
     fallbackFocus?: () => HTMLElement | null;
   }
 
-  let { dashboardName, onpreview, fallbackFocus }: Props = $props();
+  let { dashboardName, onpreview, onsaved, fallbackFocus }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let columnsSelect: HTMLSelectElement | undefined = $state();
@@ -70,38 +76,50 @@
   }
 
   // Os campos ficam bloqueados durante o envio (o FormData já foi montado), para
-  // nenhuma mudança feita nesse meio-tempo ser descartada em silêncio.
-  const submit: SubmitFunction = () => {
+  // nenhuma mudança feita nesse meio-tempo ser descartada em silêncio. Se o servidor
+  // não responder no prazo, a requisição é abortada e o modal volta a aceitar ações.
+  const submit: SubmitFunction = ({ controller }) => {
     submitting = true;
     errors = {};
     sessionExpired = false;
+    const sent = { ...values };
+    let expired = false;
+    const disarm = saveDeadline(controller, () => {
+      expired = true;
+      void showError(layoutSaveOutcome('timeout'));
+    });
     return async ({ result, update }) => {
-      if (result.type === 'success') {
-        // Recarrega o layout salvo antes de fechar, para a grade não piscar no antigo.
-        await update({ reset: false });
+      disarm();
+      if (expired) return;
+      const outcome = layoutSaveOutcome(result);
+      if (outcome.kind === 'saved') {
+        // A grade passa a usar o layout salvo já, sem esperar a recarga dos dados:
+        // assim ela não pisca no antigo e uma recarga lenta não prende o modal.
+        onsaved(outcome.layout ?? sent);
         submitting = false;
         dialog?.close();
+        invalidateAll().catch(() => {});
         return;
       }
-      submitting = false;
-      if (result.type === 'failure') {
-        const data = result.data as { errors?: LayoutFormErrors } | undefined;
-        errors = data?.errors ?? { form: 'Não foi possível salvar o layout. Tente de novo.' };
-      } else if (result.type === 'error') {
-        sessionExpired = result.status === 401;
-        errors = {
-          form: sessionExpired
-            ? 'Sua sessão expirou. Entre de novo para salvar o layout.'
-            : 'Não foi possível salvar o layout. Tente de novo.'
-        };
-      } else {
+      if (outcome.kind === 'redirect') {
+        submitting = false;
         await update();
         return;
       }
-      await tick();
-      dialog?.querySelector<HTMLElement>('[data-form-error], [aria-invalid="true"]')?.focus();
+      await showError(outcome);
     };
   };
+
+  async function showError(outcome: Extract<LayoutSaveOutcome, { errors: LayoutFormErrors }>) {
+    submitting = false;
+    errors = outcome.errors;
+    sessionExpired = outcome.kind === 'rejected' && outcome.sessionExpired;
+    // Sem resposta, o layout pode ter sido gravado: recarrega os dados em segundo
+    // plano para Cancelar mostrar o que está salvo. A prévia continua até lá.
+    if (outcome.kind === 'uncertain') invalidateAll().catch(() => {});
+    await tick();
+    dialog?.querySelector<HTMLElement>('[data-form-error], [aria-invalid="true"]')?.focus();
+  }
 </script>
 
 <dialog

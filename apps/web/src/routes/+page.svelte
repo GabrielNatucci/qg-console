@@ -29,12 +29,17 @@
 
   // Prévia do modal Editar painel; sem ela, a grade usa o layout salvo.
   let layoutPreview: DashboardLayout | undefined = $state();
-  const layout = $derived(layoutPreview ?? data.dashboard.layout);
+  // Layout que o servidor confirmou ter salvo, usado até a página recarregar os
+  // dados (`data.dashboard` muda de objeto) para a grade não voltar ao antigo.
+  let savedLayout: { layout: DashboardLayout; base: typeof data.dashboard } | undefined = $state.raw();
+  const layout = $derived(
+    layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : data.dashboard.layout)
+  );
 
   const dashboardName = $derived(data.dashboard.name);
 
   function openLayoutDialog() {
-    layoutDialog?.open(data.dashboard.layout);
+    layoutDialog?.open(layout);
   }
 
   function openAddDialog() {
@@ -179,6 +184,7 @@
     bind:this={layoutDialog}
     {dashboardName}
     onpreview={(preview) => (layoutPreview = preview)}
+    onsaved={(saved) => (savedLayout = { layout: saved, base: data.dashboard })}
     fallbackFocus={() => document.getElementById('edit-dashboard-button')}
   />
 {/if}

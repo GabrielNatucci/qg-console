@@ -77,6 +77,8 @@ Com a sessão de admin aberta, o botão de lápis na barra superior (**Editar pa
 
 A grade mostra a prévia enquanto você escolhe. **Salvar layout** grava as preferências do painel no SQLite; **Cancelar**, o **×**, **Esc** ou um clique fora do modal descartam as mudanças.
 
+Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos e avisa que o layout pode ter sido salvo ou não: dá para salvar de novo ou cancelar, e a página recarrega o layout gravado em segundo plano.
+
 ## Status ao vivo
 
 O worker checa em segundo plano os serviços com **Verificar disponibilidade** ligado (opção do modal, ligada por padrão) e o painel atualiza os cartões a cada 10 segundos, sem recarregar a página. Cada cartão mostra um destes status, sempre em texto:
