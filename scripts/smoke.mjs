@@ -429,7 +429,7 @@ if (adminPassword) {
     assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
     assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
   }
-  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), 'estacao', 'o tema de um painel não muda o outro');
+  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), themeOf(homePage), 'o tema de um painel não muda o outro');
 
   const renamed = await action(`${otherPath}?/saveLayout`, cookie, { name: `${dashboardName} 2`, columns: '1', density: 'compact' });
   assert.equal(renamed.result.type, 'success', 'renomear painel');
