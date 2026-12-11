@@ -431,6 +431,34 @@ if (adminPassword) {
   }
   assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), 'estacao', 'o tema de um painel não muda o outro');
 
+  // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
+  const widgetsOf = (page) => (/data-widgets="clock-weather"/.test(page) ? 'clock-weather' : 'health');
+  assert.equal(widgetsOf(otherPage), 'health', 'painel novo começa com Saúde da rede');
+  assert.match(adminPage, /Conteúdo dos widgets[\s\S]*Saúde da rede[\s\S]*Relógio e clima/, 'modal oferece o conteúdo dos widgets');
+  const clockFields = { theme: 'ambar', cardShape: 'square', widgets: 'clock-weather' };
+  assert.equal(
+    (await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'Marte/Olympus', weatherCity: 'Recife' })).result.status,
+    400,
+    'fuso inválido é recusado'
+  );
+  const savedClock = await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'America/Recife', weatherCity: 'Recife' });
+  assert.equal(savedClock.result.type, 'success', 'salvar Relógio e clima');
+  const clockPage = await (await fetch(new URL(otherPath, origin))).text();
+  assert.equal(widgetsOf(clockPage), 'clock-weather', 'Relógio e clima persiste ao recarregar');
+  assert.match(clockPage, /Hora local[\s\S]*<time[^>]*>\d{2}:\d{2}<\/time>[\s\S]*Clima em Recife/, 'relógio vem no HTML, sem depender do clima');
+  assert.match(clockPage, /data-time-zone="America\/Recife"/, 'relógio usa o fuso salvo');
+  assert.equal(widgetsOf(await (await fetch(new URL(home, origin))).text()), 'health', 'os widgets de um painel não mudam o outro');
+  // O clima depende da internet: aqui só se confere que a API responde, com ou sem rede.
+  const weatherResponse = await fetch(new URL(`/api/weather?dashboard=${otherPath.split('/').pop()}`, origin));
+  assert.equal(weatherResponse.status, 200, 'API de clima responde 200');
+  const weather = await weatherResponse.json();
+  assert.ok(weather.state === 'ok' || (weather.state === 'error' && ['not-found', 'unavailable'].includes(weather.reason)), 'API de clima devolve previsão ou erro discreto');
+  if (weather.state === 'ok') assert.equal(typeof weather.temperature, 'number', 'previsão traz a temperatura');
+  assert.equal((await fetch(new URL('/api/weather?dashboard=999999', origin))).status, 404, 'API de clima de painel inexistente');
+  const backToHealth = await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, widgets: 'health' });
+  assert.equal(backToHealth.result.type, 'success', 'voltar para Saúde da rede');
+  assert.equal(widgetsOf(await (await fetch(new URL(otherPath, origin))).text()), 'health', 'Saúde da rede persiste ao recarregar');
+
   const renamed = await action(`${otherPath}?/saveLayout`, cookie, { name: `${dashboardName} 2`, columns: '1', density: 'compact' });
   assert.equal(renamed.result.type, 'success', 'renomear painel');
   assert.match(await (await fetch(new URL(otherPath, origin))).text(), new RegExp(`<h1[^>]*>${dashboardName} 2</h1>`), 'nome novo do painel');

@@ -504,7 +504,7 @@ describe('relógio e clima', () => {
   it('recusa fuso, cidade e conteúdo inválidos sem salvar nada', async () => {
     const invalid = await runAction('saveAppearance', { ...clock, theme: 'mare', timeZone: 'Lua/Base', weatherCity: '' });
     expect(isActionFailure(invalid) && invalid.status).toBe(400);
-    expect(isActionFailure(invalid) && invalid.data.errors).toEqual({
+    expect((invalid as { data?: { errors?: unknown } }).data?.errors).toEqual({
       timeZone: 'Escolha um fuso horário da lista.',
       weatherCity: 'Informe a cidade do clima.'
     });
