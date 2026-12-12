@@ -17,6 +17,12 @@
 
   interface Props {
     dashboardName: string;
+    /** Há outros painéis: só então este pode ser removido. */
+    canRemove: boolean;
+    /** Abre a confirmação de remoção do painel. */
+    onremove: () => void;
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
     /**
      * Recebe o layout em edição a cada mudança, para a grade mostrar a prévia, e
      * `undefined` quando o modal fecha (a grade volta ao layout salvo).
@@ -28,11 +34,17 @@
     fallbackFocus?: () => HTMLElement | null;
   }
 
-  let { dashboardName, onpreview, onsaved, fallbackFocus }: Props = $props();
+  let { dashboardName, canRemove, onremove, loginHref = '/login', onpreview, onsaved, fallbackFocus }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
-  let columnsSelect: HTMLSelectElement | undefined = $state();
+  let nameInput: HTMLInputElement | undefined = $state();
   let values: DashboardLayout = $state({ columns: 3, density: 'comfortable' });
+  let name = $state('');
+  // Nome com que o modal abriu: só um nome alterado vai no envio, para salvar o
+  // layout não desfazer uma renomeação feita em outra aba.
+  let openedName = $state('');
+  // Fechamento para passar à confirmação de remoção: o foco não volta ao botão que abriu.
+  let skipFocusOnClose = false;
   let errors: LayoutFormErrors = $state({});
   let submitting = $state(false);
   let sessionExpired = $state(false);
@@ -47,12 +59,20 @@
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
     values = { ...layout };
+    name = dashboardName;
+    openedName = dashboardName;
     errors = {};
     submitting = false;
     sessionExpired = false;
     dialog.showModal();
     await tick();
-    columnsSelect?.focus();
+    nameInput?.focus();
+  }
+
+  function remove() {
+    skipFocusOnClose = true;
+    dialog?.close();
+    onremove();
   }
 
   function preview() {
@@ -62,6 +82,10 @@
   // Fechar sem salvar (Cancelar, ×, Esc ou clique fora) descarta a prévia.
   function onclose() {
     onpreview(undefined);
+    if (skipFocusOnClose) {
+      skipFocusOnClose = false;
+      return;
+    }
     const target = opener?.isConnected ? opener : fallbackFocus?.();
     target?.focus();
     opener = null;
@@ -136,7 +160,7 @@
       <div>
         <h2 id="{id}-title" class="qg-dialog__title">Editar painel</h2>
         <p id="{id}-description" class="qg-dialog__description">
-          Personalize a grade de serviços do {dashboardName}.
+          Personalize o nome e a grade de serviços do {dashboardName}.
         </p>
       </div>
       <button
@@ -151,11 +175,33 @@
     </header>
 
     <form method="POST" action="?/saveLayout" class="qg-dialog__form" novalidate use:enhance={submit}>
+      <div class="qg-field">
+        <label class="qg-field__label" for="{id}-name">Nome do painel</label>
+        <input
+          bind:this={nameInput}
+          id="{id}-name"
+          class="qg-field__input"
+          name={name !== openedName ? 'name' : undefined}
+          type="text"
+          autocomplete="off"
+          required
+          bind:value={name}
+          readonly={submitting}
+          aria-invalid={errors.name ? 'true' : undefined}
+          aria-describedby={errors.name ? `${id}-name-error` : undefined}
+        />
+        {#if errors.name}
+          <p id="{id}-name-error" class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.name}
+          </p>
+        {/if}
+      </div>
+
       <div class="layout-fields">
         <div class="qg-field">
           <label class="qg-field__label" for="{id}-columns">Colunas</label>
           <select
-            bind:this={columnsSelect}
             id="{id}-columns"
             class="qg-field__input qg-field__select"
             name="columns"
@@ -210,18 +256,32 @@
           <span>
             {errors.form}
             {#if sessionExpired}
-              <a href="/login">Entrar</a>
+              <a href={loginHref}>Entrar</a>
             {/if}
           </span>
         </p>
       {/if}
 
+      {#if !canRemove}
+        <p id="{id}-remove-hint" class="qg-field__hint">O último painel não pode ser removido.</p>
+      {/if}
+
       <footer class="qg-dialog__footer">
+        <button
+          type="button"
+          class="qg-button qg-button--danger qg-dialog__footer-start"
+          disabled={submitting || !canRemove}
+          aria-haspopup="dialog"
+          aria-describedby={canRemove ? undefined : `${id}-remove-hint`}
+          onclick={remove}
+        >
+          Remover painel
+        </button>
         <button type="button" class="qg-button" disabled={submitting} onclick={() => dialog?.close()}>
           Cancelar
         </button>
         <button type="submit" class="qg-button qg-button--primary" disabled={submitting}>
-          {submitting ? 'Salvando…' : 'Salvar layout'}
+          {submitting ? 'Salvando…' : 'Salvar painel'}
         </button>
       </footer>
     </form>

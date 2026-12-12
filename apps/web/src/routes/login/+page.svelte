@@ -2,7 +2,7 @@
   import BrandIcon from '$lib/components/BrandIcon.svelte';
   import type { PageProps } from './$types';
 
-  let { form }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   let passwordInput: HTMLInputElement | undefined = $state();
 
@@ -18,7 +18,7 @@
 
 <main class="login">
   <div class="login__card">
-    <a class="brand" href="/">
+    <a class="brand" href={data.next}>
       <BrandIcon />
       <span class="brand__name">QGos</span>
     </a>
@@ -29,6 +29,7 @@
     <form method="POST" class="login__form">
       <!-- Ajuda gerenciadores de senha a associar a credencial. -->
       <input type="text" name="username" value="admin" autocomplete="username" hidden readonly />
+      <input type="hidden" name="next" value={data.next} />
 
       <label class="field">
         <span class="field__label">Senha</span>
@@ -54,7 +55,7 @@
       <button type="submit" class="login__submit">Entrar</button>
     </form>
 
-    <a class="login__back" href="/">
+    <a class="login__back" href={data.next}>
       <span aria-hidden="true">←</span> Voltar ao painel
     </a>
   </div>

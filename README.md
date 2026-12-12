@@ -38,7 +38,7 @@ Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_
 
 ## Acesso de administrador
 
-Qualquer pessoa que abre o painel pode ver os serviços. Toda alteração exige uma sessão de admin: entre pelo botão **Entrar**, no canto superior direito, ou em `/login`. Com a sessão aberta, aparecem os botões de edição e o botão **Sair**.
+Qualquer pessoa que abre o painel pode ver os serviços. Toda alteração exige uma sessão de admin: entre pelo botão **Entrar**, no canto superior direito, ou em `/login`. Depois de entrar, você volta ao painel em que estava. Com a sessão aberta, aparecem os botões de edição e o botão **Sair**.
 
 **Senha inicial.** O admin é criado na primeira vez que o container `web` sobe:
 
@@ -78,16 +78,29 @@ O cartão mostra o ícone e, abaixo do nome, o grupo. Quando algum serviço tem 
 
 O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
 
+## Painéis
+
+Cada painel tem os próprios serviços, grupos, layout e histórico, e uma rota própria que pode ser favoritada: `/painel/<id>`, por exemplo `/painel/2`. O endereço `/` abre o primeiro painel. O seletor com o nome do painel (**Homelab ▾**), na barra superior, lista todos os painéis; qualquer visitante pode trocar de painel.
+
+Com a sessão de admin aberta:
+
+- **＋ Novo painel** cria um painel vazio com o nome informado (até 40 caracteres) e abre a rota dele;
+- **Editar painel** (lápis) também renomeia o painel atual;
+- **Remover painel**, no mesmo modal, pede confirmação e apaga o painel com os serviços dele e o histórico das checagens. O último painel não pode ser removido.
+
+Um serviço pertence a um único painel: as ações de serviço de um painel não alteram serviços de outro.
+
 ## Layout da grade
 
-Com a sessão de admin aberta, o botão de lápis na barra superior (**Editar painel**) abre o modal para ajustar a grade:
+Com a sessão de admin aberta, o botão de lápis na barra superior (**Editar painel**) abre o modal para ajustar o nome e a grade:
 
+- **Nome do painel:** até 40 caracteres;
 - **Colunas:** de 1 a 4 (padrão: 3). É o máximo em telas largas: em telas estreitas a grade continua usando menos colunas, até uma no celular, para os cartões não ficarem espremidos;
 - **Densidade:** **Confortável** (padrão) ou **Compacta**, com cartões e espaços menores.
 
-A grade mostra a prévia enquanto você escolhe. **Salvar layout** grava as preferências do painel no SQLite; **Cancelar**, o **×**, **Esc** ou um clique fora do modal descartam as mudanças.
+A grade mostra a prévia enquanto você escolhe. **Salvar painel** grava o nome e as preferências do painel no SQLite; **Cancelar**, o **×**, **Esc** ou um clique fora do modal descartam as mudanças.
 
-Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos e avisa que o layout pode ter sido salvo ou não: dá para salvar de novo ou cancelar, e a página recarrega o layout gravado em segundo plano.
+Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos e avisa que o painel pode ter sido salvo ou não: dá para salvar de novo ou cancelar, e a página recarrega o layout gravado em segundo plano.
 
 ## Status ao vivo
 
@@ -188,7 +201,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-A página inicial exibe o painel **Homelab** no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel** e **Configurações** só aparecem para o admin e continuam desabilitados até as issues que os implementam. Preferências, widgets e outros temas ficam para as próximas etapas.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; **Configurações** continua desabilitado até a issue que o implementa. Widgets e outros temas ficam para as próximas etapas.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 

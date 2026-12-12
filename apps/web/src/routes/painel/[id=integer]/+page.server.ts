@@ -1,0 +1,129 @@
+import {
+  createDashboard,
+  createService,
+  deleteDashboard,
+  deleteService,
+  getDashboard,
+  getDatabase,
+  getService,
+  renameDashboard,
+  updateDashboardLayout,
+  updateService,
+  validateDashboardName,
+  validateLayoutInput,
+  validateServiceInput
+} from '@qg/core';
+import { fail } from '@sveltejs/kit';
+import { formId, formText, loadDashboard, parseDashboardId, serviceFormValues } from '$lib/server/services';
+import type { Actions, PageServerLoad } from './$types';
+
+/** Id do painel da rota (o matcher `integer` já garante o formato). */
+function routeDashboardId(params: { id: string }) {
+  return parseDashboardId(params.id) as number;
+}
+
+/** O serviço existe e pertence ao painel da rota. */
+function serviceInDashboard(id: number, dashboardId: number) {
+  return getService(getDatabase(), id)?.dashboardId === dashboardId;
+}
+
+export const load: PageServerLoad = ({ params }) => loadDashboard(routeDashboardId(params));
+
+const missingDashboard = 'Este painel não existe mais. Ele pode ter sido removido em outra aba.';
+
+export const actions: Actions = {
+  addService: async ({ request, locals, params }) => {
+    // O hook já recusa escritas sem sessão; a action confere de novo.
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para cadastrar serviços.' } });
+
+    const data = await request.formData();
+    const values = serviceFormValues(data);
+    const result = validateServiceInput(values);
+    if (!result.ok) return fail(400, { values, errors: result.errors });
+
+    const dashboardId = routeDashboardId(params);
+    if (!getDashboard(getDatabase(), dashboardId)) return fail(404, { values, errors: { form: missingDashboard } });
+    const service = createService(getDatabase(), dashboardId, result.value);
+    return { saved: service.id };
+  },
+
+  updateService: async ({ request, locals, params }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para editar serviços.' } });
+
+    const data = await request.formData();
+    const id = formId(data);
+    const values = serviceFormValues(data);
+    if (id === undefined) return fail(400, { values, errors: { form: 'Serviço inválido.' } });
+
+    const result = validateServiceInput(values);
+    if (!result.ok) return fail(400, { values, errors: result.errors });
+
+    // Um serviço de outro painel não é editado por esta rota.
+    if (!serviceInDashboard(id, routeDashboardId(params))) return fail(404, { values, errors: { form: notFound } });
+    const service = updateService(getDatabase(), id, result.value);
+    if (!service) return fail(404, { values, errors: { form: notFound } });
+    return { saved: service.id };
+  },
+
+  deleteService: async ({ request, locals, params }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para remover serviços.' } });
+
+    const id = formId(await request.formData());
+    if (id === undefined) return fail(400, { errors: { form: 'Serviço inválido.' } });
+    // Remover um serviço que já não existe deixa a grade no estado pedido: não é erro.
+    // Um serviço de outro painel não é removido por esta rota.
+    if (serviceInDashboard(id, routeDashboardId(params))) deleteService(getDatabase(), id);
+    return { removed: id };
+  },
+
+  saveLayout: async ({ request, locals, params }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para salvar o painel.' } });
+
+    const data = await request.formData();
+    const values = { name: formText(data, 'name'), columns: formText(data, 'columns'), density: formText(data, 'density') };
+    const result = validateLayoutInput(values);
+    // O nome é opcional: sem o campo, o painel mantém o nome atual.
+    const name = data.has('name') ? validateDashboardName(values.name) : undefined;
+    if (!result.ok || (name && !name.ok)) {
+      return fail(400, {
+        values,
+        errors: { ...(result.ok ? {} : result.errors), ...(name && !name.ok ? { name: name.error } : {}) }
+      });
+    }
+
+    const database = getDatabase();
+    const dashboardId = routeDashboardId(params);
+    let saved = false;
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      saved = updateDashboardLayout(database, dashboardId, result.value);
+      if (saved && name?.ok) renameDashboard(database, dashboardId, name.value);
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    if (!saved) return fail(404, { values, errors: { form: missingDashboard } });
+    return { layout: result.value, name: name?.ok ? name.value : undefined };
+  },
+
+  createDashboard: async ({ request, locals }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para criar painéis.' } });
+
+    const values = { name: formText(await request.formData(), 'name') };
+    const name = validateDashboardName(values.name);
+    if (!name.ok) return fail(400, { values, errors: { name: name.error } });
+    return { created: createDashboard(getDatabase(), name.value).id };
+  },
+
+  deleteDashboard: async ({ locals, params }) => {
+    if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para remover painéis.' } });
+
+    const result = deleteDashboard(getDatabase(), routeDashboardId(params));
+    if (result === 'last') return fail(400, { errors: { form: 'O último painel não pode ser removido.' } });
+    // Já removido (por exemplo, em outra aba): o estado pedido já vale.
+    return { removed: true };
+  }
+};
+
+const notFound = 'Este serviço não existe mais. Ele pode ter sido removido em outra aba.';

@@ -5,6 +5,8 @@ export interface ServiceDraft {
   values: ServiceFormValues;
   /** Serviço em edição; ausente no cadastro. */
   service?: EditedService;
+  /** Painel em que o formulário foi aberto. */
+  dashboardId?: number;
 }
 
 // Uma chave só: o rascunho mais recente (cadastro ou edição) substitui o anterior.
@@ -20,7 +22,11 @@ export function saveServiceDraft(draft: ServiceDraft) {
 
 /** Lê e apaga o rascunho guardado, se houver um válido. */
 export function takeServiceDraft(): ServiceDraft | undefined {
-  let draft: { values?: Partial<Record<keyof ServiceFormValues, unknown>>; service?: Partial<EditedService> } | null;
+  let draft: {
+    values?: Partial<Record<keyof ServiceFormValues, unknown>>;
+    service?: Partial<EditedService>;
+    dashboardId?: unknown;
+  } | null;
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
@@ -44,10 +50,11 @@ export function takeServiceDraft(): ServiceDraft | undefined {
     icon: typeof icon === 'string' ? icon : ''
   };
   const service = draft?.service;
+  const dashboardId = typeof draft?.dashboardId === 'number' ? { dashboardId: draft.dashboardId } : {};
   if (service && typeof service.id === 'number' && typeof service.name === 'string') {
-    return { values, service: { id: service.id, name: service.name } };
+    return { values, service: { id: service.id, name: service.name }, ...dashboardId };
   }
-  return { values };
+  return { values, ...dashboardId };
 }
 
 /** Apaga o rascunho guardado, se houver. */

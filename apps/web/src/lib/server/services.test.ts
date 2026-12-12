@@ -15,7 +15,8 @@ import { isActionFailure } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../../hooks.server';
 import { GET as getServices } from '../../routes/api/services/+server';
-import { actions, load } from '../../routes/+page.server';
+import { load as loadRoot } from '../../routes/+page.server';
+import { actions, load } from '../../routes/painel/[id=integer]/+page.server';
 import type { Availability } from '$lib/availability';
 import type { ServiceView } from '$lib/service-view';
 import { SESSION_COOKIE } from './security';
@@ -39,22 +40,29 @@ type AnyEvent = any;
 
 const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, group: null, icon: null };
 
-function addService(fields: Record<string, string>, admin = true) {
-  const request = formRequest('/?/addService', fields);
-  return actions.addService({ request, url: new URL(request.url), locals: { admin } } as AnyEvent);
+function addService(fields: Record<string, string>, admin = true, dashboard = 1) {
+  const request = formRequest(`/painel/${dashboard}?/addService`, fields);
+  return actions.addService({ request, url: new URL(request.url), locals: { admin }, params: { id: String(dashboard) } } as AnyEvent);
 }
 
-function runAction(name: 'updateService' | 'deleteService' | 'saveLayout', fields: Record<string, string>, admin = true) {
-  const request = formRequest(`/?/${name}`, fields);
-  return actions[name]({ request, url: new URL(request.url), locals: { admin } } as AnyEvent);
+type ActionName = 'updateService' | 'deleteService' | 'saveLayout' | 'createDashboard' | 'deleteDashboard';
+
+function runAction(name: ActionName, fields: Record<string, string>, admin = true, dashboard = 1) {
+  const request = formRequest(`/painel/${dashboard}?/${name}`, fields);
+  return actions[name]({ request, url: new URL(request.url), locals: { admin }, params: { id: String(dashboard) } } as AnyEvent);
 }
 
-function loadPage() {
-  return load({ locals: { admin: false } } as AnyEvent) as {
+function loadPage(dashboard = 1) {
+  return load({ locals: { admin: false }, params: { id: String(dashboard) } } as AnyEvent) as {
     dashboard: { id: number; name: string; layout: { columns: number; density: string } };
+    dashboards: { id: number; name: string }[];
     services: ServiceView[];
     availability: Availability;
   };
+}
+
+function poll(query = '') {
+  return getServices({ url: new URL(`http://qg.test/api/services${query}`) } as AnyEvent);
 }
 
 describe('load', () => {
@@ -126,11 +134,13 @@ describe('status ao vivo', () => {
 
   it('o endpoint de polling devolve os mesmos serviços, sem cache', async () => {
     createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
-    const response = await getServices({} as AnyEvent);
+    const response = await poll();
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = await response.json();
     const page = loadPage();
     expect(body.services).toEqual(page.services);
+    expect(body.dashboards).toEqual(page.dashboards);
+    expect(body.dashboard).toEqual(page.dashboard);
     expect(body.availability.end - body.availability.start).toBe(24 * 60 * 60_000);
     expect(body.availability.buckets).toHaveLength(page.availability.buckets.length);
   });
@@ -141,7 +151,7 @@ describe('status ao vivo', () => {
     const now = Date.now();
     recordCheck(database, { id: service.id, generation: 0, online: true, latencyMs: 4, checkedAt: now });
     recordCheck(database, { id: service.id, generation: 0, online: false, latencyMs: null, checkedAt: now });
-    const { availability } = await (await getServices({} as AnyEvent)).json();
+    const { availability } = await (await poll()).json();
     expect(availability.buckets.at(-1)).toMatchObject({ total: 2, online: 1 });
   });
 
@@ -316,5 +326,90 @@ describe('saveLayout', () => {
     });
     expect(response.status).toBe(401);
     expect(resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe('vários painéis', () => {
+  async function createDashboard(name: string) {
+    const result = (await runAction('createDashboard', { name })) as { created: number };
+    return result.created;
+  }
+
+  it('/ redireciona para o primeiro painel', () => {
+    expect(() => loadRoot({} as AnyEvent)).toThrow(expect.objectContaining({ status: 307, location: '/painel/1' }));
+  });
+
+  it('cria um painel com nome, listado no seletor de todos os painéis', async () => {
+    const id = await createDashboard('  Escritório ');
+    expect(id).toBe(2);
+    expect(loadPage(2)).toMatchObject({ dashboard: { id: 2, name: 'Escritório' }, services: [] });
+    expect(loadPage(1).dashboards).toEqual([
+      { id: 1, name: 'Homelab' },
+      { id: 2, name: 'Escritório' }
+    ]);
+    const invalid = await runAction('createDashboard', { name: '   ' });
+    expect(isActionFailure(invalid) && invalid.status).toBe(400);
+  });
+
+  it('serviços e layout de um painel não aparecem no outro', async () => {
+    const office = await createDashboard('Escritório');
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia' });
+    await addService({ name: 'Impressora', url: 'http://printer.lan', group: 'Escritório' }, true, office);
+    await runAction('saveLayout', { columns: '1', density: 'compact' }, true, office);
+
+    expect(loadPage(1).services.map((service) => service.name)).toEqual(['Jellyfin']);
+    expect(loadPage(office).services.map((service) => service.name)).toEqual(['Impressora']);
+    expect(loadPage(1).dashboard.layout).toEqual({ columns: 3, density: 'comfortable' });
+    expect(loadPage(office).dashboard.layout).toEqual({ columns: 1, density: 'compact' });
+    const body = await (await poll(`?dashboard=${office}`)).json();
+    expect(body.services.map((service: ServiceView) => service.name)).toEqual(['Impressora']);
+    expect((await poll('?dashboard=x')).status).toBe(400);
+    expect(() => poll('?dashboard=99')).toThrow(expect.objectContaining({ status: 404 }));
+  });
+
+  it('a rota de outro painel não edita nem remove o serviço', async () => {
+    const office = await createDashboard('Escritório');
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan' });
+    const edit = await runAction('updateService', { id: '1', name: 'Outro', url: 'http://x.lan' }, true, office);
+    expect(isActionFailure(edit) && edit.status).toBe(404);
+    await runAction('deleteService', { id: '1' }, true, office);
+    expect(loadPage(1).services.map((service) => service.name)).toEqual(['Jellyfin']);
+  });
+
+  it('painel inexistente responde 404', async () => {
+    expect(() => loadPage(99)).toThrow(expect.objectContaining({ status: 404 }));
+    const result = await addService({ name: 'X', url: 'http://x.lan' }, true, 99);
+    expect(isActionFailure(result) && result.status).toBe(404);
+  });
+
+  it('renomeia junto com o layout, validando o nome', async () => {
+    await runAction('saveLayout', { name: ' Casa ', columns: '2', density: 'compact' });
+    expect(loadPage().dashboard).toMatchObject({ name: 'Casa', layout: { columns: 2, density: 'compact' } });
+    const invalid = await runAction('saveLayout', { name: '', columns: '4', density: 'compact' });
+    expect(isActionFailure(invalid) && invalid.data).toMatchObject({ errors: { name: 'Informe o nome do painel.' } });
+    // Nada muda quando o nome é inválido.
+    expect(loadPage().dashboard).toMatchObject({ name: 'Casa', layout: { columns: 2 } });
+    // Sem o campo nome (o modal só envia o nome alterado), uma renomeação feita em outra aba fica.
+    await runAction('saveLayout', { columns: '1', density: 'compact' });
+    expect(loadPage().dashboard).toMatchObject({ name: 'Casa', layout: { columns: 1 } });
+  });
+
+  it('remove o painel com os serviços, mas nunca o último', async () => {
+    const office = await createDashboard('Escritório');
+    await addService({ name: 'Impressora', url: 'http://printer.lan' }, true, office);
+    expect(await runAction('deleteDashboard', {}, true, office)).toEqual({ removed: true });
+    expect(loadPage(1).dashboards).toEqual([{ id: 1, name: 'Homelab' }]);
+    expect(getService(getDatabase(), 1)).toBeUndefined();
+    const last = await runAction('deleteDashboard', {}, true, 1);
+    expect(isActionFailure(last) && last.status).toBe(400);
+    expect(loadPage(1).dashboard.name).toBe('Homelab');
+  });
+
+  it('as actions de painel exigem login', async () => {
+    for (const name of ['createDashboard', 'deleteDashboard', 'saveLayout'] as const) {
+      const result = await runAction(name, { name: 'X', columns: '2', density: 'compact' }, false);
+      expect(isActionFailure(result) && result.status, name).toBe(401);
+    }
+    expect(loadPage(1).dashboards).toEqual([{ id: 1, name: 'Homelab' }]);
   });
 });
