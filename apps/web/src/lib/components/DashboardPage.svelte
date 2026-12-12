@@ -75,7 +75,8 @@
   const appearance = $derived(settings.appearance);
   const widgets = $derived(settings.widgets);
 
-  // O servidor já entrega o HTML com o tema; aqui ele acompanha a prévia e a troca de painel.
+  // O servidor já entrega o HTML com o tema da aplicação; aqui ele acompanha a
+  // prévia e a troca feita em outra aba (que chega pelo polling).
   $effect(() => {
     document.documentElement.dataset.theme = appearance.theme;
   });

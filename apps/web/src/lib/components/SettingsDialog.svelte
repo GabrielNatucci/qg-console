@@ -184,8 +184,9 @@
     </header>
 
     <form method="POST" action="?/saveAppearance" class="qg-dialog__form" novalidate use:enhance={submit}>
-      <fieldset class="choices" disabled={submitting}>
+      <fieldset class="choices" disabled={submitting} aria-describedby="{id}-theme-hint">
         <legend class="choices__legend">Tema</legend>
+        <p id="{id}-theme-hint" class="qg-field__hint choices__hint">Vale para todos os painéis.</p>
         <div class="choices__grid">
           {#each THEME_OPTIONS as option (option.value)}
             <label class="choice">
@@ -367,6 +368,11 @@
     color: var(--qg-color-text-muted);
     font-size: var(--qg-text-sm);
     font-weight: var(--qg-weight-bold);
+  }
+
+  /* A legenda já tem margem embaixo: a dica fica entre ela e as opções. */
+  .choices__hint {
+    margin: -0.375rem 0 0.625rem;
   }
 
   .choices__grid {

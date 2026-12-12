@@ -15,7 +15,7 @@ const response = await fetch(new URL(home, origin));
 assert.equal(response.status, 200, `GET ${home} deve responder 200`);
 const html = await response.text();
 assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
-assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema do painel');
+assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema da aplicação');
 const missing = await fetch(new URL('/painel/999999', origin));
 assert.equal(missing.status, 404, 'painel inexistente responde 404');
 const missingHtml = await missing.text();
@@ -421,31 +421,45 @@ if (adminPassword) {
     assert.deepEqual(gridLayout(homePage).columns, originalLayout.columns, 'layout do primeiro painel não muda');
   }
   assert.ok(homePage.includes(`>${dashboardName}</span>`), 'seletor lista o painel novo');
-  // Temas e formato dos cartões: salvos por painel e aplicados no HTML.
+  // Tema da aplicação (o mesmo em todos os painéis e no login) e formato dos
+  // cartões (por painel), aplicados no HTML.
   const themeOf = (page) => page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
   const cardShapeOf = (page) => page.match(/<ul[^>]*class="services[^"]*"[^>]*data-card-shape="(\w+)"/)?.[1];
-  assert.equal(themeOf(otherPage), 'estacao', 'painel novo começa no tema Estação');
+  const appTheme = themeOf(homePage);
+  assert.equal(themeOf(otherPage), appTheme, 'painel novo usa o tema da aplicação');
   assert.equal(cardShapeOf(otherPage), 'rectangular', 'painel novo começa com cartões retangulares');
   assert.match(adminPage, /<dialog[^>]*>[\s\S]*Configurações[\s\S]*Obsidiana[\s\S]*Maré[\s\S]*Âmbar[\s\S]*Quadrados/, 'modal Configurações presente');
   const settingsButton = adminPage.match(/<button[^>]*aria-label="Configurações"[^>]*>/)?.[0];
   assert.ok(settingsButton && !/\sdisabled/.test(settingsButton), 'botão Configurações habilitado');
   assert.equal((await action(`${otherPath}?/saveAppearance`, undefined, { theme: 'mare', cardShape: 'square' })).status, 401, 'configurações sem sessão são recusadas');
   assert.equal((await action(`${otherPath}?/saveAppearance`, cookie, { theme: 'neon', cardShape: 'square' })).result.status, 400, 'tema fora das opções é recusado');
+  const homeShape = cardShapeOf(homePage);
   for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
     const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
     assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
     const themedPage = await (await fetch(new URL(otherPath, origin))).text();
     assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
     assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
+    const homeThemed = await (await fetch(new URL(home, origin))).text();
+    assert.equal(themeOf(homeThemed), theme, `tema ${theme} vale também para o primeiro painel`);
+    assert.equal(cardShapeOf(homeThemed), homeShape, 'o formato dos cartões de um painel não muda o outro');
+    assert.equal(themeOf(await (await fetch(new URL('/login', origin))).text()), theme, `login usa o tema ${theme}`);
+    assert.equal(themeOf(await (await fetch(new URL('/painel/999999', origin))).text()), theme, `página de erro usa o tema ${theme}`);
   }
-  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), themeOf(homePage), 'o tema de um painel não muda o outro');
+  // Devolve o tema original da aplicação (o smoke pode rodar numa instalação em uso).
+  assert.equal(
+    (await action(`${otherPath}?/saveAppearance`, cookie, { theme: appTheme, cardShape: 'rectangular' })).result.type,
+    'success',
+    'tema original restaurado'
+  );
 
   // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
   const widgetsOf = (page) => (showsClock(page) ? 'clock-weather' : 'health');
   assert.equal(widgetsOf(otherPage), 'health', 'painel novo começa com Saúde da rede');
   const homeWidgets = widgetsOf(homePage);
   assert.match(adminPage, /Conteúdo dos widgets[\s\S]*Saúde da rede[\s\S]*Relógio e clima/, 'modal oferece o conteúdo dos widgets');
-  const clockFields = { theme: 'ambar', cardShape: 'square', widgets: 'clock-weather' };
+  // Mantém o tema original da aplicação: o modal sempre envia o tema junto.
+  const clockFields = { theme: appTheme, cardShape: 'square', widgets: 'clock-weather' };
   assert.equal(
     (await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'Marte/Olympus', weatherCity: 'Recife' })).result.status,
     400,

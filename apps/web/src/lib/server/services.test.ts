@@ -426,7 +426,7 @@ describe('vários painéis', () => {
 });
 
 describe('temas e formato dos cartões', () => {
-  it('salva por painel, persiste e define o tema da página', async () => {
+  it('salva o formato por painel e o tema da aplicação toda, persiste e define o tema da página', async () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
     expect(await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office)).toEqual({
       appearance: { theme: 'mare', cardShape: 'square' },
@@ -436,7 +436,17 @@ describe('temas e formato dos cartões', () => {
     const locals: Record<string, unknown> = { admin: false };
     expect(loadPage(office, locals).dashboard.appearance).toEqual({ theme: 'mare', cardShape: 'square' });
     expect(locals.theme).toBe('mare');
-    expect(loadPage(1).dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
+    // O outro painel muda de tema junto e mantém o próprio formato.
+    const otherLocals: Record<string, unknown> = { admin: false };
+    expect(loadPage(1, otherLocals).dashboard.appearance).toEqual({ theme: 'mare', cardShape: 'rectangular' });
+    expect(otherLocals.theme).toBe('mare');
+  });
+
+  it('o polling de outro painel recebe o tema novo', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    await runAction('saveAppearance', { theme: 'obsidiana', cardShape: 'square' }, true, office);
+    const body = await (await poll('?dashboard=1')).json();
+    expect(body.dashboard.appearance).toEqual({ theme: 'obsidiana', cardShape: 'rectangular' });
   });
 
   it('recusa valores fora das opções e exige login', async () => {
@@ -447,7 +457,7 @@ describe('temas e formato dos cartões', () => {
     expect(loadPage().dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
   });
 
-  it('o hook escreve o tema do painel no HTML', async () => {
+  it('o hook escreve no HTML o tema lido pela página', async () => {
     const request = new Request('http://qg.test/painel/1');
     const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
     let transformed = '';
@@ -462,10 +472,11 @@ describe('temas e formato dos cartões', () => {
     expect(transformed).toBe('<html data-theme="obsidiana">');
   });
 
-  it('o login usa o tema do painel de origem; as outras páginas, o do primeiro painel', async () => {
+  it('login, erros e demais páginas usam o tema da aplicação', async () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
-    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office);
-    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' }, true, 1);
+    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, 1);
+    // O último tema salvo, em qualquer painel, vale para tudo.
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' }, true, office);
     async function themeOf(path: string) {
       const request = new Request(`http://qg.test${path}`);
       const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
@@ -479,7 +490,8 @@ describe('temas e formato dos cartões', () => {
       });
       return transformed;
     }
-    expect(await themeOf(`/login?next=%2Fpainel%2F${office}`)).toBe('mare');
+    expect(await themeOf(`/login?next=%2Fpainel%2F${office}`)).toBe('ambar');
+    expect(await themeOf('/login?next=%2Fpainel%2F1')).toBe('ambar');
     expect(await themeOf('/login?next=%2Fpainel%2F999')).toBe('ambar');
     expect(await themeOf('/login')).toBe('ambar');
     expect(await themeOf('/inexistente')).toBe('ambar');

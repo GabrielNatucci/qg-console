@@ -17,6 +17,8 @@ describe('SettingsDialog', () => {
     for (const label of ['Tema', 'Estação', 'Obsidiana', 'Maré', 'Âmbar', 'Formato dos cartões', 'Retangulares', 'Quadrados', 'Conteúdo dos widgets', 'Saúde da rede', 'Relógio e clima']) {
       expect(text).toContain(label);
     }
+    // O tema é da aplicação toda; formato e widgets, do painel.
+    expect(html).toMatch(/<fieldset[^>]*aria-describedby="([^"]+)"[^>]*>\s*<legend[^>]*>Tema<\/legend>\s*<p id="\1"[^>]*>Vale para todos os painéis\.<\/p>/);
     // Fuso e cidade só aparecem com Relógio e clima escolhido.
     expect(html).not.toContain('name="timeZone"');
     expect(html).not.toContain('name="weatherCity"');
