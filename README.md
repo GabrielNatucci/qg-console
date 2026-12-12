@@ -65,22 +65,19 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 - **Nome do serviço:** até 60 caracteres;
 - **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
-- **Grupo** (opcional): escolha um grupo que já existe no painel ou **＋ Novo grupo…** para digitar um nome (até 40 caracteres; "Sem grupo", "Todos os grupos" e "Novo grupo" são reservados para as opções fixas dos seletores). Um nome que difere de um grupo existente só em maiúsculas e minúsculas entra no grupo existente;
 - **Ícone** (opcional): escolha no catálogo embutido. Sem escolha, o cartão usa o ícone padrão.
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.
 
 Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
 
-### Grupos e ícones
+### Ícones
 
-O cartão mostra o ícone e, abaixo do nome, o grupo. Quando algum serviço tem grupo, o seletor **Todos os grupos** aparece acima da grade e mostra só os serviços do grupo escolhido (ou os **Sem grupo**). O filtro vale só para a grade: a faixa Saúde da rede continua contando todos os serviços do painel. Um grupo deixa de existir quando nenhum serviço o usa.
-
-O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
+O cartão mostra o ícone escolhido ao lado do nome. O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
 
 ## Painéis
 
-Cada painel tem os próprios serviços, grupos, layout e histórico, e uma rota própria que pode ser favoritada: `/painel/<id>`, por exemplo `/painel/2`. O endereço `/` abre o primeiro painel. O seletor com o nome do painel (**Homelab ▾**), na barra superior, lista todos os painéis; qualquer visitante pode trocar de painel.
+Cada painel tem os próprios serviços, layout e histórico, e uma rota própria que pode ser favoritada: `/painel/<id>`, por exemplo `/painel/2`. O endereço `/` abre o primeiro painel. O seletor com o nome do painel (**Homelab ▾**), na barra superior, lista todos os painéis; qualquer visitante pode trocar de painel.
 
 Com a sessão de admin aberta:
 
@@ -107,7 +104,7 @@ Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos 
 Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets do painel atual:
 
 - **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
-- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome, grupo e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
+- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
 - **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
 O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).

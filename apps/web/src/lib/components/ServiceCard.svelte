@@ -34,7 +34,7 @@
   const tint = $derived(tints[service.id % tints.length]);
   const square = $derived(shape === 'square');
   const squareHint = $derived(
-    square ? [service.name, service.group, service.host].filter(Boolean).join(' · ') : undefined
+    square ? `${service.name} · ${service.host}` : undefined
   );
 </script>
 
@@ -43,9 +43,6 @@
     <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
-      {#if service.group}
-        <p class="card__group"><span class="visually-hidden">Grupo:</span> {service.group}</p>
-      {/if}
     </div>
     <p class="status status--{service.status}" title={statusHint}>
       <span class="status__dot" aria-hidden="true"></span>
@@ -72,7 +69,7 @@
     {/if}
   </div>
 
-  <!-- No cartão quadrado, nome, grupo e endereço cortam em uma linha: a dica do
+  <!-- No cartão quadrado, nome e endereço cortam em uma linha: a dica do
        link (que cobre o cartão) mostra o texto inteiro ao passar o mouse. -->
   <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer" title={squareHint}>
     <span class="card__host">{service.host}</span>
@@ -147,13 +144,6 @@
   .card__name {
     font-size: var(--qg-text-base);
     font-weight: var(--qg-weight-bold);
-    line-height: 1.3;
-  }
-
-  .card__group {
-    color: var(--qg-color-text-muted);
-    font-size: var(--qg-text-xs);
-    font-weight: var(--qg-weight-medium);
     line-height: 1.3;
   }
 
@@ -285,7 +275,7 @@
   }
 
   /*
-   * Cartão quadrado: ícone e editar no topo (a seta fica no canto); nome e grupo;
+   * Cartão quadrado: ícone e editar no topo (a seta fica no canto); nome;
    * endereço; status embaixo. O cabeçalho vira parte da grade do cartão
    * (display: contents), sem mudar a ordem de leitura. O link continua com caixa
    * própria, para receber o foco do teclado.
@@ -303,8 +293,8 @@
     /* Espaços verticais justos, como no design, para o conteúdo caber no quadrado. */
     gap: 0 0.375rem;
     /*
-     * Quadrado na largura da coluna (a célula da grade é um container). Nome,
-     * grupo e endereço ocupam uma linha cada, então o conteúdo sempre cabe.
+     * Quadrado na largura da coluna (a célula da grade é um container). Nome e
+     * endereço ocupam uma linha cada, então o conteúdo sempre cabe.
      */
     flex: 1;
     min-width: 0;
@@ -351,22 +341,13 @@
     margin-top: 0.125rem;
   }
 
-  .card--square .card__name,
-  .card--square .card__group {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Alturas de linha fixas: o conteúdo cabe no quadrado (--qg-square-card-size). */
+  /* Altura de linha fixa: o conteúdo cabe no quadrado (--qg-square-card-size). */
   .card--square .card__name {
+    overflow: hidden;
     font-size: 0.8125rem;
     line-height: 1.3;
-  }
-
-  .card--square .card__group {
-    font-size: 0.6875rem;
-    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .card--square .card__host {
