@@ -13,7 +13,6 @@ const base: ServiceView = {
   checkedAt: null,
   monitoring: true,
   ignoreTlsErrors: false,
-  group: null,
   icon: null
 };
 
@@ -36,14 +35,11 @@ describe('ServiceCard', () => {
     expect(renderCard({ ...base, icon: 'antigo' })).toMatch(/data-icon="default"/);
   });
 
-  it('mostra o ícone escolhido e o grupo', () => {
-    const html = renderCard({ ...base, icon: 'media', group: 'Mídia' });
+  it('mostra o ícone escolhido, sem linha de grupo', () => {
+    const html = renderCard({ ...base, icon: 'media' });
     expect(html).toMatch(/card__icon[^>]*aria-hidden="true"><svg[^>]*data-icon="media"/);
-    expect(text(html)).toContain('Grupo: Mídia');
-  });
-
-  it('sem grupo, não mostra a linha do grupo', () => {
-    expect(renderCard(base)).not.toContain('card__group');
+    expect(html).not.toContain('card__group');
+    expect(text(html)).not.toContain('Grupo');
   });
 
   it.each([
@@ -88,19 +84,20 @@ describe('ServiceCard', () => {
     expect(html).toMatch(/<button[^>]*class="card__edit[^"]*"[^>]*aria-label="Editar Jellyfin"/);
   });
 
-  it('no formato quadrado mantém nome, grupo, endereço, status e link', () => {
-    const html = render(ServiceCard, { props: { service: { ...base, group: 'Mídia' }, shape: 'square' } }).body;
+  it('no formato quadrado mantém nome, endereço, status e link', () => {
+    const html = render(ServiceCard, { props: { service: base, shape: 'square' } }).body;
     expect(html).toMatch(/<article class="card[^"]*card--square/);
-    expect(text(html)).toContain('Grupo: Mídia');
+    expect(text(html)).toContain('Jellyfin');
+    expect(text(html)).toContain('jellyfin.lan:8096');
     expect(text(html)).toContain('Status: Online');
     expect(html).toMatch(/href="http:\/\/jellyfin\.lan:8096\/"[^>]*target="_blank"/);
     expect(renderCard(base)).not.toContain('card--square');
   });
 
   it('no formato quadrado, a dica do link mostra o texto inteiro e a latência fica de fora', () => {
-    const service = { ...base, group: 'Mídia', latencyMs: 1500 };
+    const service = { ...base, latencyMs: 1500 };
     const square = render(ServiceCard, { props: { service, shape: 'square' } }).body;
-    expect(square).toMatch(/<a class="card__link[^"]*"[^>]*title="Jellyfin · Mídia · jellyfin\.lan:8096"/);
+    expect(square).toMatch(/<a class="card__link[^"]*"[^>]*title="Jellyfin · jellyfin\.lan:8096"/);
     expect(text(square)).not.toContain('1500 ms');
     const rectangular = renderCard(service);
     expect(text(rectangular)).toContain('1500 ms');

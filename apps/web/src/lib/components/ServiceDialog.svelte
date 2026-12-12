@@ -27,8 +27,6 @@
      * modal preenchido depois do login (veja `$lib/service-draft`).
      */
     keepDraft?: boolean;
-    /** Grupos já usados no painel, oferecidos no campo Grupo. */
-    groups?: string[];
     /** Link de Entrar, que volta para este painel depois do login. */
     loginHref?: string;
     /** Painel do formulário, guardado no rascunho para retomá-lo só nele. */
@@ -43,7 +41,6 @@
     fallbackFocus,
     onremove,
     keepDraft = false,
-    groups = [],
     loginHref = '/login',
     dashboardId
   }: Props = $props();
@@ -53,13 +50,8 @@
     url: '',
     monitoring: true,
     ignoreTlsErrors: false,
-    group: '',
     icon: ''
   };
-
-  // Opção "Novo grupo" do seletor. Começa com espaço, que nenhum grupo salvo tem
-  // (o servidor tira os espaços das pontas), então não se confunde com um grupo.
-  const NEW_GROUP = ' new';
 
   let dialog: HTMLDialogElement | undefined = $state();
   let form: HTMLFormElement | undefined = $state();
@@ -77,24 +69,8 @@
   // Botão que abriu a edição, guardado enquanto a confirmação de remoção está aberta.
   let openerBeforeRemove: HTMLElement | null = null;
   let removeButton: HTMLButtonElement | undefined = $state();
-  // Grupo escolhido no seletor (vazio = sem grupo) e o nome digitado para um grupo novo.
-  let groupChoice = $state('');
-  let newGroup = $state('');
-  let newGroupInput: HTMLInputElement | undefined = $state();
   let iconsOpen = $state(false);
   let iconToggle: HTMLButtonElement | undefined = $state();
-  // Grupo enviado: o escolhido na lista ou o digitado.
-  const groupValue = $derived(groupChoice === NEW_GROUP ? newGroup : groupChoice);
-
-  // O grupo escolhido sumiu da lista com o modal aberto (por exemplo, o último
-  // serviço dele foi removido em outra aba): passa para "Novo grupo" com o nome
-  // à vista, em vez de o seletor ficar em branco e enviar um grupo escondido.
-  $effect(() => {
-    if (groupChoice !== '' && groupChoice !== NEW_GROUP && !groups.includes(groupChoice)) {
-      newGroup = groupChoice;
-      groupChoice = NEW_GROUP;
-    }
-  });
 
   const id = $props.id();
 
@@ -112,10 +88,6 @@
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
     values = { ...initial };
-    // Um grupo que não está na lista (por exemplo, digitado num rascunho) abre como grupo novo.
-    const group = initial.group.trim();
-    groupChoice = group === '' ? '' : groups.includes(group) ? group : NEW_GROUP;
-    newGroup = groupChoice === NEW_GROUP ? initial.group : '';
     iconsOpen = false;
     errors = { ...options.errors };
     edited = options.service && { ...options.service };
@@ -151,17 +123,13 @@
   function saveDraft() {
     if (!keepDraft) return;
     saveServiceDraft({
-      values: { ...$state.snapshot(values), group: groupValue },
+      values: $state.snapshot(values),
       service: $state.snapshot(edited),
       dashboardId
     });
   }
 
   function focusFirstField() {
-    if (!errors.name && !errors.url && errors.group) {
-      (groupChoice === NEW_GROUP ? newGroupInput : form?.querySelector<HTMLElement>('[data-group-select]'))?.focus();
-      return;
-    }
     if (!errors.name && !errors.url && errors.icon) {
       iconsOpen = true;
       iconToggle?.focus();
@@ -170,12 +138,6 @@
     const field = errors.name ? 'name' : errors.url ? 'url' : errors.form ? undefined : 'name';
     const target = field ? form?.elements.namedItem(field) : form?.querySelector('[data-form-error]');
     if (target instanceof HTMLElement) target.focus();
-  }
-
-  async function onGroupChange() {
-    if (groupChoice !== NEW_GROUP) return;
-    await tick();
-    newGroupInput?.focus();
   }
 
   function restoreFocus() {
@@ -339,72 +301,28 @@
         {/if}
       </div>
 
-      <div class="qg-field-row">
-        <div class="qg-field">
-          <label class="qg-field__label" for="{id}-group">Grupo</label>
-          <select
-            id="{id}-group"
-            class="qg-field__input qg-field__select"
-            data-group-select
-            bind:value={groupChoice}
-            onchange={onGroupChange}
-            aria-invalid={errors.group && groupChoice !== NEW_GROUP ? 'true' : undefined}
-            aria-describedby={errors.group && groupChoice !== NEW_GROUP ? `${id}-group-error` : undefined}
-          >
-            <option value="">Sem grupo</option>
-            {#each groups as group (group)}
-              <option value={group}>{group}</option>
-            {/each}
-            <option value={NEW_GROUP}>＋ Novo grupo…</option>
-          </select>
-          {#if groupChoice === NEW_GROUP}
-            <label class="visually-hidden" for="{id}-new-group">Nome do novo grupo</label>
-            <input
-              bind:this={newGroupInput}
-              id="{id}-new-group"
-              class="qg-field__input"
-              name="group"
-              type="text"
-              placeholder="Nome do grupo, ex. Mídia"
-              autocomplete="off"
-              bind:value={newGroup}
-              aria-invalid={errors.group ? 'true' : undefined}
-              aria-describedby={errors.group ? `${id}-group-error` : undefined}
-            />
-          {:else}
-            <input type="hidden" name="group" value={groupChoice} />
-          {/if}
-          {#if errors.group}
-            <p id="{id}-group-error" class="qg-field__error">
-              <span class="qg-field__error-mark" aria-hidden="true">!</span>
-              {errors.group}
-            </p>
-          {/if}
-        </div>
-
-        <div class="qg-field">
-          <span class="qg-field__label" id="{id}-icon-label">Ícone</span>
-          <button
-            bind:this={iconToggle}
-            type="button"
-            class="qg-field__input qg-field__select icon-toggle"
-            aria-expanded={iconsOpen}
-            aria-controls="{id}-icons"
-            aria-labelledby="{id}-icon-label {id}-icon-current"
-            aria-describedby={errors.icon ? `${id}-icon-error` : undefined}
-            onclick={() => (iconsOpen = !iconsOpen)}
-          >
-            <span class="icon-toggle__preview" aria-hidden="true"><ServiceIcon icon={values.icon} size={18} /></span>
-            <span id="{id}-icon-current" class="icon-toggle__label">{iconLabel(values.icon)}</span>
-            <span class="icon-toggle__caret" aria-hidden="true">▾</span>
-          </button>
-          {#if errors.icon}
-            <p id="{id}-icon-error" class="qg-field__error">
-              <span class="qg-field__error-mark" aria-hidden="true">!</span>
-              {errors.icon}
-            </p>
-          {/if}
-        </div>
+      <div class="qg-field">
+        <span class="qg-field__label" id="{id}-icon-label">Ícone</span>
+        <button
+          bind:this={iconToggle}
+          type="button"
+          class="qg-field__input qg-field__select icon-toggle"
+          aria-expanded={iconsOpen}
+          aria-controls="{id}-icons"
+          aria-labelledby="{id}-icon-label {id}-icon-current"
+          aria-describedby={errors.icon ? `${id}-icon-error` : undefined}
+          onclick={() => (iconsOpen = !iconsOpen)}
+        >
+          <span class="icon-toggle__preview" aria-hidden="true"><ServiceIcon icon={values.icon} size={18} /></span>
+          <span id="{id}-icon-current" class="icon-toggle__label">{iconLabel(values.icon)}</span>
+          <span class="icon-toggle__caret" aria-hidden="true">▾</span>
+        </button>
+        {#if errors.icon}
+          <p id="{id}-icon-error" class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.icon}
+          </p>
+        {/if}
       </div>
 
       <!-- Os rádios ficam no formulário mesmo com a lista recolhida, para o ícone ir no envio. -->
@@ -469,7 +387,7 @@
 
       <!-- Anuncia os erros dos campos para leitores de tela. -->
       <p class="visually-hidden" aria-live="polite">
-        {[errors.name, errors.url, errors.group, errors.icon].filter(Boolean).join(' ')}
+        {[errors.name, errors.url, errors.icon].filter(Boolean).join(' ')}
       </p>
 
       <footer class="qg-dialog__footer">

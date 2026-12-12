@@ -39,7 +39,7 @@ afterEach(() => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = any;
 
-const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, group: null, icon: null };
+const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, icon: null };
 
 function addService(fields: Record<string, string>, admin = true, dashboard = 1) {
   const request = formRequest(`/painel/${dashboard}?/addService`, fields);
@@ -182,28 +182,32 @@ describe('status ao vivo', () => {
   });
 });
 
-describe('grupos e ícones', () => {
-  it('cadastra e edita grupo e ícone pelo formulário', async () => {
-    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' })).toEqual({
-      saved: 1
-    });
-    expect(loadPage().services[0]).toMatchObject({ group: 'Mídia', icon: 'media' });
-    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', group: '', icon: '' });
-    expect(loadPage().services[0]).toMatchObject({ group: null, icon: null });
+describe('ícones', () => {
+  it('cadastra e edita o ícone pelo formulário', async () => {
+    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' })).toEqual({ saved: 1 });
+    expect(loadPage().services[0]).toMatchObject({ icon: 'media' });
+    expect(loadPage().services[0]).not.toHaveProperty('group');
+    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', icon: '' });
+    expect(loadPage().services[0]).toMatchObject({ icon: null });
   });
 
-  it('editar sem os campos mantém grupo e ícone', async () => {
-    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' });
+  it('editar sem o campo mantém o ícone', async () => {
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' });
     await runAction('updateService', { id: '1', name: 'Jellyfin 2', url: 'http://jellyfin.lan' });
-    expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', group: 'Mídia', icon: 'media' });
+    expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', icon: 'media' });
   });
 
-  it('recusa ícone fora do catálogo e grupo longo demais, devolvendo o que foi digitado', async () => {
-    const result = await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'g'.repeat(41), icon: 'x' });
+  it('ignora um campo de grupo enviado por um formulário antigo', async () => {
+    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia' })).toEqual({ saved: 1 });
+    expect(loadPage().services[0]).not.toHaveProperty('group');
+  });
+
+  it('recusa ícone fora do catálogo, devolvendo o que foi digitado', async () => {
+    const result = await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'x' });
     expect(isActionFailure(result)).toBe(true);
-    const data = (result as { data: { values: { group: string }; errors: Record<string, string> } }).data;
-    expect(Object.keys(data.errors).sort()).toEqual(['group', 'icon']);
-    expect(data.values.group).toBe('g'.repeat(41));
+    const data = (result as { data: { values: { icon: string }; errors: Record<string, string> } }).data;
+    expect(Object.keys(data.errors)).toEqual(['icon']);
+    expect(data.values.icon).toBe('x');
     expect(loadPage().services).toEqual([]);
   });
 });
@@ -360,8 +364,8 @@ describe('vários painéis', () => {
 
   it('serviços e layout de um painel não aparecem no outro', async () => {
     const office = await createDashboard('Escritório');
-    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia' });
-    await addService({ name: 'Impressora', url: 'http://printer.lan', group: 'Escritório' }, true, office);
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan' });
+    await addService({ name: 'Impressora', url: 'http://printer.lan' }, true, office);
     await runAction('saveLayout', { columns: '1', density: 'compact' }, true, office);
 
     expect(loadPage(1).services.map((service) => service.name)).toEqual(['Jellyfin']);

@@ -7,22 +7,6 @@ export const MAX_SERVICE_NAME_LENGTH = 60;
 /** Tamanho máximo da URL de um serviço, em caracteres. */
 export const MAX_SERVICE_URL_LENGTH = 2048;
 
-/** Tamanho máximo do nome de um grupo, em caracteres. */
-export const MAX_GROUP_NAME_LENGTH = 40;
-
-// Rótulos das opções fixas do filtro e do campo Grupo ("Sem grupo", "Todos os
-// grupos", "＋ Novo grupo…"): um grupo com esse nome ficaria igual à opção na lista.
-const RESERVED_GROUP_NAMES = ['sem grupo', 'todos os grupos', 'novo grupo'];
-
-function isReservedGroupName(group: string) {
-  const key = group
-    .toLocaleLowerCase('pt-BR')
-    .replace(/^[+＋]\s*/, '')
-    .replace(/(…|\.{3})$/, '')
-    .trim();
-  return RESERVED_GROUP_NAMES.includes(key);
-}
-
 export interface Service {
   id: number;
   dashboardId: number;
@@ -41,8 +25,6 @@ export interface Service {
   latencyMs: number | null;
   /** Horário da última checagem, em milissegundos desde a época Unix. */
   checkedAt: number | null;
-  /** Grupo do serviço no painel; `null` sem grupo. */
-  group: string | null;
   /** Ícone do catálogo; `null` usa o ícone padrão. */
   icon: ServiceIcon | null;
 }
@@ -55,13 +37,11 @@ export interface ServiceInput {
   monitoring?: boolean;
   /** Ignorar erros de certificado. No cadastro, o padrão é `false`; na edição, mantém o atual. */
   ignoreTlsErrors?: boolean;
-  /** Grupo (`null` = sem grupo). No cadastro, o padrão é sem grupo; na edição, mantém o atual. */
-  group?: string | null;
   /** Ícone do catálogo (`null` = padrão). No cadastro, o padrão é `null`; na edição, mantém o atual. */
   icon?: ServiceIcon | null;
 }
 
-export type ServiceField = 'name' | 'url' | 'group' | 'icon';
+export type ServiceField = 'name' | 'url' | 'icon';
 export type ServiceErrors = Partial<Record<ServiceField, string>>;
 
 export type ServiceValidation =
@@ -133,23 +113,6 @@ function validateUrl(raw: unknown): string | { error: string } {
   return parsed.href;
 }
 
-function validateGroup(raw: unknown): string | null | { error: string } {
-  if (raw === null) return null;
-  if (typeof raw !== 'string') return { error: 'Grupo inválido.' };
-  const group = raw.trim().replace(/\s+/g, ' ');
-  if (group === '') return null;
-  if ([...group].length > MAX_GROUP_NAME_LENGTH) {
-    return { error: `O nome do grupo pode ter no máximo ${MAX_GROUP_NAME_LENGTH} caracteres.` };
-  }
-  if (CONTROL_CHARACTERS.test(group)) {
-    return { error: 'O nome do grupo não pode ter caracteres de controle.' };
-  }
-  if (isReservedGroupName(group)) {
-    return { error: `"${group}" é o nome de uma opção do filtro. Escolha outro nome para o grupo.` };
-  }
-  return group;
-}
-
 function validateIcon(raw: unknown): ServiceIcon | null | { error: string } {
   if (raw === null || raw === '') return null;
   if (isServiceIcon(raw)) return raw;
@@ -165,26 +128,22 @@ export function validateServiceInput(raw: {
   url?: unknown;
   monitoring?: unknown;
   ignoreTlsErrors?: unknown;
-  group?: unknown;
   icon?: unknown;
 }): ServiceValidation {
   const name = validateName(raw.name);
   const url = validateUrl(raw.url);
   // Ausentes (`undefined`): padrão no cadastro, valor atual na edição.
-  const group = raw.group === undefined ? undefined : validateGroup(raw.group);
   const icon = raw.icon === undefined ? undefined : validateIcon(raw.icon);
   const errors: ServiceErrors = {};
   if (typeof name !== 'string') errors.name = name.error;
   if (typeof url !== 'string') errors.url = url.error;
-  if (group !== null && typeof group === 'object') errors.group = group.error;
   if (icon !== null && typeof icon === 'object') errors.icon = icon.error;
-  if (typeof name !== 'string' || typeof url !== 'string' || errors.group || errors.icon) {
+  if (typeof name !== 'string' || typeof url !== 'string' || errors.icon) {
     return { ok: false, errors };
   }
   const value: ServiceInput = { name, url };
   if (typeof raw.monitoring === 'boolean') value.monitoring = raw.monitoring;
   if (typeof raw.ignoreTlsErrors === 'boolean') value.ignoreTlsErrors = raw.ignoreTlsErrors;
-  if (group !== undefined) value.group = group as string | null;
   if (icon !== undefined) value.icon = icon as ServiceIcon | null;
   return { ok: true, value };
 }
@@ -207,12 +166,11 @@ interface ServiceRow {
   online: number | null;
   latency_ms: number | null;
   checked_at: number | null;
-  group_name: string | null;
   icon: string | null;
 }
 
 const SERVICE_COLUMNS =
-  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, online, latency_ms, checked_at, group_name, icon';
+  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, online, latency_ms, checked_at, icon';
 
 function toService(row: ServiceRow): Service {
   return {
@@ -227,7 +185,6 @@ function toService(row: ServiceRow): Service {
     online: row.online === null ? null : row.online === 1,
     latencyMs: row.latency_ms,
     checkedAt: row.checked_at,
-    group: row.group_name,
     // Uma chave que saiu do catálogo volta ao ícone padrão.
     icon: isServiceIcon(row.icon) ? row.icon : null
   };
@@ -248,51 +205,19 @@ export function getService(database: DatabaseSync, id: number): Service | undefi
   return row && toService(row);
 }
 
-/** Grupos usados pelos serviços de um painel, em ordem alfabética. */
-export function listGroups(database: DatabaseSync, dashboardId: number): string[] {
-  const rows = database
-    .prepare('SELECT DISTINCT group_name FROM services WHERE dashboard_id = ? AND group_name IS NOT NULL')
-    .all(dashboardId) as { group_name: string }[];
-  return rows.map((row) => row.group_name).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-}
-
-/**
- * Grafia do grupo já usada no painel quando o nome difere só em maiúsculas e
- * minúsculas (por exemplo, "mídia" vira "Mídia"), para não duplicar o grupo.
- */
-function canonicalGroup(database: DatabaseSync, dashboardId: number, group: string, exceptId?: number) {
-  const key = group.toLocaleLowerCase('pt-BR');
-  const rows = database
-    .prepare(
-      'SELECT group_name FROM services WHERE dashboard_id = ? AND group_name IS NOT NULL AND id IS NOT ? ORDER BY position, id'
-    )
-    .all(dashboardId, exceptId ?? null) as { group_name: string }[];
-  return rows.find((row) => row.group_name.toLocaleLowerCase('pt-BR') === key)?.group_name ?? group;
-}
-
 /**
  * Cadastra um serviço no fim da grade do painel. Lança `ServiceValidationError`
  * se os campos forem inválidos.
  */
 export function createService(database: DatabaseSync, dashboardId: number, input: ServiceInput): Service {
-  const { name, url, monitoring = true, ignoreTlsErrors = false, group = null, icon = null } = assertValid(input);
-  const groupName = group === null ? null : canonicalGroup(database, dashboardId, group);
+  const { name, url, monitoring = true, ignoreTlsErrors = false, icon = null } = assertValid(input);
   const row = database
     .prepare(
-      `INSERT INTO services (dashboard_id, position, name, url, monitoring, ignore_tls_errors, group_name, icon)
-       SELECT ?, coalesce(max(position) + 1, 0), ?, ?, ?, ?, ?, ? FROM services WHERE dashboard_id = ?
+      `INSERT INTO services (dashboard_id, position, name, url, monitoring, ignore_tls_errors, icon)
+       SELECT ?, coalesce(max(position) + 1, 0), ?, ?, ?, ?, ? FROM services WHERE dashboard_id = ?
        RETURNING ${SERVICE_COLUMNS}`
     )
-    .get(
-      dashboardId,
-      name,
-      url,
-      Number(monitoring),
-      Number(ignoreTlsErrors),
-      groupName,
-      icon,
-      dashboardId
-    ) as unknown as ServiceRow;
+    .get(dashboardId, name, url, Number(monitoring), Number(ignoreTlsErrors), icon, dashboardId) as unknown as ServiceRow;
   return toService(row);
 }
 
@@ -308,15 +233,7 @@ const CHECK_INVALIDATED =
  * avança a geração, para que respostas de checagens ainda em voo sejam descartadas.
  */
 export function updateService(database: DatabaseSync, id: number, input: ServiceInput): Service | undefined {
-  const { name, url, monitoring, ignoreTlsErrors, group, icon } = assertValid(input);
-  let groupName = group;
-  if (typeof group === 'string') {
-    const current = database.prepare('SELECT dashboard_id FROM services WHERE id = ?').get(id) as
-      | { dashboard_id: number }
-      | undefined;
-    if (!current) return undefined;
-    groupName = canonicalGroup(database, current.dashboard_id, group, id);
-  }
+  const { name, url, monitoring, ignoreTlsErrors, icon } = assertValid(input);
   const row = database
     .prepare(
       `UPDATE services SET
@@ -324,7 +241,6 @@ export function updateService(database: DatabaseSync, id: number, input: Service
          url = :url,
          monitoring = coalesce(:monitoring, monitoring),
          ignore_tls_errors = coalesce(:tls, ignore_tls_errors),
-         group_name = iif(:setGroup, :group, group_name),
          icon = iif(:setIcon, :icon, icon),
          check_generation = check_generation + ${CHECK_INVALIDATED},
          online = iif(${CHECK_INVALIDATED}, NULL, online),
@@ -339,8 +255,6 @@ export function updateService(database: DatabaseSync, id: number, input: Service
       url,
       monitoring: monitoring === undefined ? null : Number(monitoring),
       tls: ignoreTlsErrors === undefined ? null : Number(ignoreTlsErrors),
-      setGroup: Number(groupName !== undefined),
-      group: groupName ?? null,
       setIcon: Number(icon !== undefined),
       icon: icon ?? null
     }) as ServiceRow | undefined;
