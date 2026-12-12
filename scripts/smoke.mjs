@@ -28,16 +28,20 @@ assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
 assert.doesNotMatch(html, /Bem-vindo ao QG Console!/, 'página de boas-vindas removida');
 
-const favicon = /<link rel="icon"[^>]* href="([^"]*\/qg-terminal-192\.png)"/;
-const brandIcon = /<img class="brand__mark" src="[^"]*\/qg-terminal-192\.png"/;
+const smallFavicon = /<link rel="icon"[^>]* sizes="32x32" href="([^"]*\/icons\/qg-terminal-estacao-32\.png)"/;
+const largeFavicon = /<link rel="icon"[^>]* sizes="192x192" href="([^"]*\/icons\/qg-terminal-estacao-192\.png)"/;
+const brandIcon = /<img class="brand__mark[^"]*" src="([^"]*\/icons\/qg-terminal-estacao-36\.png)"[^>]* srcset="[^"]*\/icons\/qg-terminal-estacao-36\.png 1x, ([^"]*\/icons\/qg-terminal-estacao-72\.png) 2x"/;
 
-const faviconPath = html.match(favicon);
-assert.ok(faviconPath, 'aba do painel usa o ícone QG Terminal');
-assert.match(html, brandIcon, 'barra do painel mostra o ícone QG Terminal');
-const icon = await fetch(new URL(faviconPath[1], response.url));
-assert.equal(icon.status, 200, 'arquivo do ícone deve responder 200');
-assert.equal(icon.headers.get('content-type'), 'image/png', 'ícone servido como PNG');
-await icon.arrayBuffer();
+for (const pattern of [smallFavicon, largeFavicon, brandIcon]) {
+  const match = html.match(pattern);
+  assert.ok(match, 'painel usa a marca e os favicons Estação');
+  for (const path of match.slice(1)) {
+    const icon = await fetch(new URL(path, response.url));
+    assert.equal(icon.status, 200, `GET ${path} deve responder 200`);
+    assert.equal(icon.headers.get('content-type'), 'image/png', `${path} servido como PNG`);
+    await icon.arrayBuffer();
+  }
+}
 
 const text = (fragment) =>
   fragment
@@ -139,8 +143,9 @@ const loginPage = await fetch(new URL('/login', origin));
 assert.equal(loginPage.status, 200, 'GET /login deve responder 200');
 const loginHtml = await loginPage.text();
 assert.match(loginHtml, /type="password"/, 'formulário de login');
-assert.match(loginHtml, favicon, 'aba do login usa o ícone QG Terminal');
-assert.match(loginHtml, brandIcon, 'login mostra o ícone QG Terminal');
+assert.match(loginHtml, smallFavicon, 'aba do login usa o favicon Estação de 32 px');
+assert.match(loginHtml, largeFavicon, 'aba do login usa o favicon Estação de 192 px');
+assert.match(loginHtml, brandIcon, 'login mostra o ícone Estação');
 
 function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {}) {
   return fetch(new URL(path, origin), {

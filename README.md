@@ -1,6 +1,6 @@
 # QG Console
 
-<img src="apps/web/static/qg-terminal-192.png" alt="Ícone do QG Console" width="96" height="96">
+<img src="apps/web/static/icons/qg-terminal-estacao-192.png" alt="Ícone do QG Console" width="96" height="96">
 
 Painel self-hosted para organizar, acessar e acompanhar os serviços da sua rede local. O projeto prevê painéis personalizáveis com atalhos, status de disponibilidade e widgets como relógio, clima e métricas do servidor.
 
@@ -206,6 +206,8 @@ O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no t
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
 ## Prévia do repositório
+
+A marca atual usa a variante **Estação**, com as cores do tema do painel. A pasta [`apps/web/static/icons`](apps/web/static/icons) reúne os ícones QG Terminal de Estação, Obsidiana, Maré e Âmbar, todos em 23, 32, 36, 72, 192 e 512 px.
 
 A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png) está pronta para a prévia dos links do repositório. Para publicá-la, faça o upload nas configurações do repositório em **Settings → Social preview → Edit → Upload an image…**. [Documentação do GitHub sobre a prévia social](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview).
 
