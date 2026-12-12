@@ -102,12 +102,13 @@ A grade mostra a prévia enquanto você escolhe. **Salvar painel** grava o nome 
 
 Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos e avisa que o painel pode ter sido salvo ou não: dá para salvar de novo ou cancelar, e a página recarrega o layout gravado em segundo plano.
 
-## Configurações: tema e formato dos cartões
+## Configurações: tema, formato dos cartões e widgets
 
-Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência do painel atual:
+Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets do painel atual:
 
 - **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
 - **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome, grupo e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
+- **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
 O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).
 
@@ -164,6 +165,15 @@ O gráfico **Disponibilidade nas últimas 24 h**, ao lado dos contadores, cobre 
 
 A faixa só aparece quando o painel tem serviços.
 
+## Relógio e clima
+
+Com **Relógio e clima** escolhido em Configurações, a faixa acima da grade mostra:
+
+- **Hora local:** hora (HH:MM) e data por extenso em pt-BR, no fuso configurado no painel (e não no fuso do navegador). O relógio roda no navegador e não depende de rede.
+- **Clima em <cidade>:** temperatura, condição (códigos WMO traduzidos), máxima e mínima do dia, vento (km/h) e umidade, do [Open-Meteo](https://open-meteo.com/), sem chave de API. A cidade é procurada pelo nome no geocoding do Open-Meteo; para cidades com o mesmo nome, use `Cidade, Estado` ou `Cidade, País` (por exemplo, `Valinhos, São Paulo`).
+
+Quem consulta o Open-Meteo é o servidor (`GET /api/weather?dashboard=<id>`), com cache em memória: a cidade encontrada fica guardada por um dia, a previsão por 15 minutos e uma falha por 1 minuto. Buscas simultâneas da mesma cidade são compartilhadas. O navegador busca o clima depois de abrir o painel e atualiza a cada 10 minutos. Por isso, **sem internet o painel abre normalmente, o relógio funciona e o clima mostra um aviso discreto** ("Clima indisponível no momento" ou "Cidade não encontrada"), tentando de novo a cada 2 minutos. O container `web` precisa de acesso de saída a `geocoding-api.open-meteo.com` e `api.open-meteo.com` para o clima funcionar.
+
 ## Desenvolvimento com Docker
 
 ```sh
@@ -212,7 +222,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; Widgets como relógio, clima e recursos do servidor ficam para as próximas etapas.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; O widget de recursos do servidor (CPU e RAM) fica para uma próxima etapa.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 

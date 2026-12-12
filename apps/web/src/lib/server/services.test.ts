@@ -15,6 +15,7 @@ import { isActionFailure } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../../hooks.server';
 import { GET as getServices } from '../../routes/api/services/+server';
+import { GET as getWeather } from '../../routes/api/weather/+server';
 import { load as loadRoot } from '../../routes/+page.server';
 import { actions, load } from '../../routes/painel/[id=integer]/+page.server';
 import type { Availability } from '$lib/availability';
@@ -59,6 +60,7 @@ function loadPage(dashboard = 1, locals: Record<string, unknown> = { admin: fals
       name: string;
       layout: { columns: number; density: string };
       appearance: { theme: string; cardShape: string };
+      widgets: { content: string; timeZone: string; weatherCity: string };
     };
     dashboards: { id: number; name: string }[];
     services: ServiceView[];
@@ -423,7 +425,8 @@ describe('temas e formato dos cartões', () => {
   it('salva por painel, persiste e define o tema da página', async () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
     expect(await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office)).toEqual({
-      appearance: { theme: 'mare', cardShape: 'square' }
+      appearance: { theme: 'mare', cardShape: 'square' },
+      widgets: { content: 'health', timeZone: 'America/Sao_Paulo', weatherCity: 'São Paulo' }
     });
     closeDatabase();
     const locals: Record<string, unknown> = { admin: false };
@@ -476,5 +479,51 @@ describe('temas e formato dos cartões', () => {
     expect(await themeOf('/login?next=%2Fpainel%2F999')).toBe('ambar');
     expect(await themeOf('/login')).toBe('ambar');
     expect(await themeOf('/inexistente')).toBe('ambar');
+  });
+});
+
+describe('relógio e clima', () => {
+  const clock = { theme: 'estacao', cardShape: 'rectangular', widgets: 'clock-weather' };
+
+  it('salva o conteúdo, o fuso e a cidade por painel e persiste', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    const saved = await runAction('saveAppearance', { ...clock, timeZone: 'Europe/Lisbon', weatherCity: ' Lisboa ' }, true, office);
+    expect(saved).toMatchObject({ widgets: { content: 'clock-weather', timeZone: 'Europe/Lisbon', weatherCity: 'Lisboa' } });
+    closeDatabase();
+    expect(loadPage(office).dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'Europe/Lisbon', weatherCity: 'Lisboa' });
+    expect(loadPage(1).dashboard.widgets.content).toBe('health');
+  });
+
+  it('voltar para Saúde da rede mantém o fuso e a cidade salvos', async () => {
+    await runAction('saveAppearance', { ...clock, timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' });
+    const back = await runAction('saveAppearance', { ...clock, widgets: 'health', timeZone: 'x', weatherCity: '' });
+    expect(back).toMatchObject({ widgets: { content: 'health', timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' } });
+    expect(loadPage().dashboard.widgets).toEqual({ content: 'health', timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' });
+  });
+
+  it('recusa fuso, cidade e conteúdo inválidos sem salvar nada', async () => {
+    const invalid = await runAction('saveAppearance', { ...clock, theme: 'mare', timeZone: 'Lua/Base', weatherCity: '' });
+    expect(isActionFailure(invalid) && invalid.status).toBe(400);
+    expect((invalid as { data?: { errors?: unknown } }).data?.errors).toEqual({
+      timeZone: 'Escolha um fuso horário da lista.',
+      weatherCity: 'Informe a cidade do clima.'
+    });
+    const content = await runAction('saveAppearance', { ...clock, widgets: 'cpu' });
+    expect(isActionFailure(content) && content.status).toBe(400);
+    expect(loadPage().dashboard.appearance.theme).toBe('estacao');
+    expect(loadPage().dashboard.widgets.content).toBe('health');
+  });
+
+  it('o envio sem widgets só muda a aparência', async () => {
+    await runAction('saveAppearance', { ...clock, timeZone: 'UTC', weatherCity: 'Recife' });
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' });
+    expect(loadPage().dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'UTC', weatherCity: 'Recife' });
+  });
+
+  it('a API de clima valida o painel', async () => {
+    const weather = (query: string) => getWeather({ url: new URL(`http://qg.test/api/weather${query}`) } as AnyEvent);
+    expect((await weather('')).status).toBe(400);
+    expect((await weather('?dashboard=abc')).status).toBe(400);
+    expect((await weather('?dashboard=99')).status).toBe(404);
   });
 });
