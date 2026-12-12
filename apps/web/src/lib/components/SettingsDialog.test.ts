@@ -17,8 +17,8 @@ describe('SettingsDialog', () => {
     for (const label of ['Tema', 'Estação', 'Obsidiana', 'Maré', 'Âmbar', 'Formato dos cartões', 'Retangulares', 'Quadrados', 'Conteúdo dos widgets', 'Saúde da rede', 'Relógio e clima']) {
       expect(text).toContain(label);
     }
-    // Tema de quando o modal abriu: sem mudança, o servidor mantém o tema atual.
-    expect(html).toMatch(/<input type="hidden" name="baseTheme" value="estacao"/);
+    // Sem escolha de tema no modal, o servidor mantém o tema atual.
+    expect(html).toMatch(/<input type="hidden" name="themeChanged" value="0"/);
     // O tema é da aplicação toda; formato e widgets, do painel.
     expect(html).toMatch(/<fieldset[^>]*aria-describedby="([^"]+)"[^>]*>\s*<legend[^>]*>Tema<\/legend>\s*<p id="\1"[^>]*>Vale para todos os painéis\.<\/p>/);
     // Fuso e cidade só aparecem com Relógio e clima escolhido.

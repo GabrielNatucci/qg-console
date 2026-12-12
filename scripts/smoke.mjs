@@ -451,7 +451,7 @@ if (adminPassword) {
     }
     // Modal aberto antes de outra aba trocar o tema: sem mexer no tema, salvar
     // só o formato mantém o tema atual.
-    const keptTheme = await action(`${otherPath}?/saveAppearance`, cookie, { baseTheme: 'obsidiana', theme: 'obsidiana', cardShape: 'rectangular' });
+    const keptTheme = await action(`${otherPath}?/saveAppearance`, cookie, { themeChanged: '0', theme: 'obsidiana', cardShape: 'rectangular' });
     assert.equal(keptTheme.result.type, 'success', 'salvar só o formato');
     assert.equal(themeOf(await (await fetch(new URL(otherPath, origin))).text()), 'ambar', 'tema não mexido no modal não sobrescreve o atual');
   } finally {

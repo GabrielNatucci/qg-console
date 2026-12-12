@@ -462,11 +462,14 @@ describe('temas e formato dos cartões', () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
     // Outra aba troca o tema para Âmbar depois que este modal abriu em Estação.
     await runAction('saveAppearance', { theme: 'ambar', cardShape: 'rectangular' }, true, office);
-    const saved = await runAction('saveAppearance', { baseTheme: 'estacao', theme: 'estacao', cardShape: 'square' });
+    const saved = await runAction('saveAppearance', { themeChanged: '0', theme: 'estacao', cardShape: 'square' });
     expect(saved).toMatchObject({ appearance: { theme: 'ambar', cardShape: 'square' } });
     expect(loadPage().dashboard.appearance).toEqual({ theme: 'ambar', cardShape: 'square' });
-    // Escolher outro tema no modal grava a escolha.
-    await runAction('saveAppearance', { baseTheme: 'estacao', theme: 'mare', cardShape: 'square' });
+    // Escolher um tema no modal grava a escolha, mesmo que seja o de quando ele abriu.
+    await runAction('saveAppearance', { themeChanged: '1', theme: 'estacao', cardShape: 'square' });
+    expect(loadPage(office).dashboard.appearance.theme).toBe('estacao');
+    // Sem o campo (formulário antigo), grava o tema enviado.
+    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' });
     expect(loadPage(office).dashboard.appearance.theme).toBe('mare');
   });
 

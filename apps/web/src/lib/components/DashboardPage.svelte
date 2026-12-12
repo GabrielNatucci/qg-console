@@ -298,6 +298,7 @@
     bind:this={settingsDialog}
     {dashboardName}
     {loginHref}
+    appTheme={storedSettings.appearance.theme}
     onpreview={(preview) => (settingsPreview = preview)}
     onsaved={(saved) => (savedSettings = { settings: saved, base: data.dashboard })}
     fallbackFocus={() => document.getElementById('settings-button')}

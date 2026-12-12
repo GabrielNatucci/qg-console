@@ -123,9 +123,9 @@ export const actions: Actions = {
     const values = { theme: formText(data, 'theme'), cardShape: formText(data, 'cardShape') };
     const result = validateAppearanceInput(values);
     const database = getDatabase();
-    // O tema é da aplicação toda. Se o admin não mexeu nele (o enviado é o de quando
-    // o modal abriu), fica o tema atual, que pode ter mudado em outra aba.
-    const keepTheme = data.has('baseTheme') && formText(data, 'baseTheme') === values.theme;
+    // O tema é da aplicação toda. Se o admin não escolheu um tema no modal
+    // (`themeChanged=0`), fica o tema atual, que pode ter mudado em outra aba.
+    const keepTheme = formText(data, 'themeChanged') === '0';
     const dashboardId = routeDashboardId(params);
     const dashboard = getDashboard(database, dashboardId);
 
