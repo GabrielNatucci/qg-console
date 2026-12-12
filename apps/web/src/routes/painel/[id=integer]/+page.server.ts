@@ -3,6 +3,7 @@ import {
   createService,
   deleteDashboard,
   deleteService,
+  getAppTheme,
   getDashboard,
   getDatabase,
   getService,
@@ -122,6 +123,9 @@ export const actions: Actions = {
     const values = { theme: formText(data, 'theme'), cardShape: formText(data, 'cardShape') };
     const result = validateAppearanceInput(values);
     const database = getDatabase();
+    // O tema é da aplicação toda. Se o admin não mexeu nele (o enviado é o de quando
+    // o modal abriu), fica o tema atual, que pode ter mudado em outra aba.
+    const keepTheme = data.has('baseTheme') && formText(data, 'baseTheme') === values.theme;
     const dashboardId = routeDashboardId(params);
     const dashboard = getDashboard(database, dashboardId);
 
@@ -145,10 +149,12 @@ export const actions: Actions = {
     }
     if (!dashboard || !widgets) return fail(404, { values, errors: { form: missingDashboard } });
 
+    let appearance = result.value;
     database.exec('BEGIN IMMEDIATE');
     try {
+      if (keepTheme) appearance = { ...appearance, theme: getAppTheme(database) };
       const found =
-        updateDashboardAppearance(database, dashboardId, result.value) &&
+        updateDashboardAppearance(database, dashboardId, appearance) &&
         updateDashboardWidgets(database, dashboardId, widgets);
       database.exec(found ? 'COMMIT' : 'ROLLBACK');
       if (!found) return fail(404, { values, errors: { form: missingDashboard } });
@@ -156,7 +162,7 @@ export const actions: Actions = {
       database.exec('ROLLBACK');
       throw cause;
     }
-    return { appearance: result.value, widgets };
+    return { appearance, widgets };
   },
 
   createDashboard: async ({ request, locals }) => {

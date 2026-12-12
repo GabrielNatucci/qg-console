@@ -11,6 +11,7 @@
   import TopBar from '$lib/components/TopBar.svelte';
   import { loginHref as buildLoginHref } from '$lib/login';
   import { takeServiceDraft } from '$lib/service-draft';
+  import { themeOverride } from '$lib/theme-state.svelte';
   import { goto } from '$app/navigation';
   import { navigating } from '$app/state';
   import { onDestroy, onMount } from 'svelte';
@@ -75,16 +76,14 @@
   const appearance = $derived(settings.appearance);
   const widgets = $derived(settings.widgets);
 
-  // O servidor já entrega o HTML com o tema da aplicação; aqui ele acompanha a
-  // prévia e a troca feita em outra aba (que chega pelo polling).
+  // O painel impõe o tema da prévia ou o que chegou pelo polling (troca feita em
+  // outra aba). Ao sair do painel, a página seguinte volta ao tema do layout, lido
+  // do servidor na navegação, e não fica com o da prévia nem com um antigo.
   $effect(() => {
-    document.documentElement.dataset.theme = appearance.theme;
+    themeOverride.current = appearance.theme;
   });
-  // Ao sair do painel (por exemplo, para o login com o modal aberto), fica o tema
-  // salvo, não o da prévia, como num carregamento direto da página seguinte.
-  const savedTheme = $derived(storedSettings.appearance.theme);
   onDestroy(() => {
-    if (typeof document !== 'undefined') document.documentElement.dataset.theme = savedTheme;
+    themeOverride.current = undefined;
   });
 
   const dashboardName = $derived(dashboard.name);

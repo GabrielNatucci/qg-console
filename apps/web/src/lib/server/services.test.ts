@@ -17,6 +17,7 @@ import { handle } from '../../hooks.server';
 import { GET as getServices } from '../../routes/api/services/+server';
 import { GET as getWeather } from '../../routes/api/weather/+server';
 import { load as loadRoot } from '../../routes/+page.server';
+import { load as loadLayout } from '../../routes/+layout.server';
 import { actions, load } from '../../routes/painel/[id=integer]/+page.server';
 import type { Availability } from '$lib/availability';
 import type { ServiceView } from '$lib/service-view';
@@ -455,6 +456,29 @@ describe('temas e formato dos cartões', () => {
     const anonymous = await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, false);
     expect(isActionFailure(anonymous) && anonymous.status).toBe(401);
     expect(loadPage().dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
+  });
+
+  it('mantém o tema atual quando o admin não mexeu nele (modal aberto antes de outra aba trocar)', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    // Outra aba troca o tema para Âmbar depois que este modal abriu em Estação.
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'rectangular' }, true, office);
+    const saved = await runAction('saveAppearance', { baseTheme: 'estacao', theme: 'estacao', cardShape: 'square' });
+    expect(saved).toMatchObject({ appearance: { theme: 'ambar', cardShape: 'square' } });
+    expect(loadPage().dashboard.appearance).toEqual({ theme: 'ambar', cardShape: 'square' });
+    // Escolher outro tema no modal grava a escolha.
+    await runAction('saveAppearance', { baseTheme: 'estacao', theme: 'mare', cardShape: 'square' });
+    expect(loadPage(office).dashboard.appearance.theme).toBe('mare');
+  });
+
+  it('o layout entrega o tema atual a cada navegação', async () => {
+    const layoutTheme = () => {
+      const locals: Record<string, unknown> = { admin: false };
+      const url = new URL('http://qg.test/login');
+      return (loadLayout({ locals, url } as AnyEvent) as { theme: string }).theme;
+    };
+    expect(layoutTheme()).toBe('estacao');
+    await runAction('saveAppearance', { theme: 'obsidiana', cardShape: 'rectangular' });
+    expect(layoutTheme()).toBe('obsidiana');
   });
 
   it('o hook escreve no HTML o tema lido pela página', async () => {

@@ -434,24 +434,30 @@ if (adminPassword) {
   assert.equal((await action(`${otherPath}?/saveAppearance`, undefined, { theme: 'mare', cardShape: 'square' })).status, 401, 'configurações sem sessão são recusadas');
   assert.equal((await action(`${otherPath}?/saveAppearance`, cookie, { theme: 'neon', cardShape: 'square' })).result.status, 400, 'tema fora das opções é recusado');
   const homeShape = cardShapeOf(homePage);
-  for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
-    const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
-    assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
-    const themedPage = await (await fetch(new URL(otherPath, origin))).text();
-    assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
-    assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
-    const homeThemed = await (await fetch(new URL(home, origin))).text();
-    assert.equal(themeOf(homeThemed), theme, `tema ${theme} vale também para o primeiro painel`);
-    assert.equal(cardShapeOf(homeThemed), homeShape, 'o formato dos cartões de um painel não muda o outro');
-    assert.equal(themeOf(await (await fetch(new URL('/login', origin))).text()), theme, `login usa o tema ${theme}`);
-    assert.equal(themeOf(await (await fetch(new URL('/painel/999999', origin))).text()), theme, `página de erro usa o tema ${theme}`);
+  // O tema muda a aplicação toda: o `finally` devolve o tema original mesmo se
+  // uma verificação falhar (o smoke pode rodar numa instalação em uso).
+  try {
+    for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
+      const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
+      assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
+      const themedPage = await (await fetch(new URL(otherPath, origin))).text();
+      assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
+      assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
+      const homeThemed = await (await fetch(new URL(home, origin))).text();
+      assert.equal(themeOf(homeThemed), theme, `tema ${theme} vale também para o primeiro painel`);
+      assert.equal(cardShapeOf(homeThemed), homeShape, 'o formato dos cartões de um painel não muda o outro');
+      assert.equal(themeOf(await (await fetch(new URL('/login', origin))).text()), theme, `login usa o tema ${theme}`);
+      assert.equal(themeOf(await (await fetch(new URL('/painel/999999', origin))).text()), theme, `página de erro usa o tema ${theme}`);
+    }
+    // Modal aberto antes de outra aba trocar o tema: sem mexer no tema, salvar
+    // só o formato mantém o tema atual.
+    const keptTheme = await action(`${otherPath}?/saveAppearance`, cookie, { baseTheme: 'obsidiana', theme: 'obsidiana', cardShape: 'rectangular' });
+    assert.equal(keptTheme.result.type, 'success', 'salvar só o formato');
+    assert.equal(themeOf(await (await fetch(new URL(otherPath, origin))).text()), 'ambar', 'tema não mexido no modal não sobrescreve o atual');
+  } finally {
+    const restored = await action(`${otherPath}?/saveAppearance`, cookie, { theme: appTheme, cardShape: 'rectangular' });
+    assert.equal(restored.result.type, 'success', 'tema original restaurado');
   }
-  // Devolve o tema original da aplicação (o smoke pode rodar numa instalação em uso).
-  assert.equal(
-    (await action(`${otherPath}?/saveAppearance`, cookie, { theme: appTheme, cardShape: 'rectangular' })).result.type,
-    'success',
-    'tema original restaurado'
-  );
 
   // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
   const widgetsOf = (page) => (showsClock(page) ? 'clock-weather' : 'health');

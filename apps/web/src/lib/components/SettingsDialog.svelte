@@ -42,6 +42,9 @@
     timeZone: 'America/Sao_Paulo',
     weatherCity: 'São Paulo'
   });
+  // Tema da aplicação quando o modal abriu. Vai no envio para o servidor manter
+  // o tema atual se o admin não mexeu nele (ele pode ter mudado em outra aba).
+  let baseTheme: DashboardSettings['appearance']['theme'] = $state('estacao');
   const timeZones = $derived(timeZoneOptions(values.timeZone));
   let errors: AppearanceFormErrors = $state({});
   let submitting = $state(false);
@@ -59,6 +62,7 @@
     if (!dialog || dialog.open) return;
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    baseTheme = appearance.theme;
     values = {
       ...appearance,
       widgets: widgets.content,
@@ -184,6 +188,7 @@
     </header>
 
     <form method="POST" action="?/saveAppearance" class="qg-dialog__form" novalidate use:enhance={submit}>
+      <input type="hidden" name="baseTheme" value={baseTheme} />
       <fieldset class="choices" disabled={submitting} aria-describedby="{id}-theme-hint">
         <legend class="choices__legend">Tema</legend>
         <p id="{id}-theme-hint" class="qg-field__hint choices__hint">Vale para todos os painéis.</p>
