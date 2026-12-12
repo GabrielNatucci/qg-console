@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isServiceIcon, type ServiceIcon } from './icons.js';
-import type { DashboardLayout, Density } from './layout.js';
 
 /** Tamanho máximo do nome de um serviço, em caracteres. */
 export const MAX_SERVICE_NAME_LENGTH = 60;
@@ -22,13 +21,6 @@ function isReservedGroupName(group: string) {
     .replace(/(…|\.{3})$/, '')
     .trim();
   return RESERVED_GROUP_NAMES.includes(key);
-}
-
-export interface Dashboard {
-  id: number;
-  name: string;
-  /** Colunas e densidade da grade. */
-  layout: DashboardLayout;
 }
 
 export interface Service {
@@ -239,14 +231,6 @@ function toService(row: ServiceRow): Service {
     // Uma chave que saiu do catálogo volta ao ícone padrão.
     icon: isServiceIcon(row.icon) ? row.icon : null
   };
-}
-
-/** Painel aberto por padrão: o primeiro na ordem dos painéis. */
-export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefined {
-  const row = database
-    .prepare('SELECT id, name, grid_columns, density FROM dashboards ORDER BY position, id LIMIT 1')
-    .get() as { id: number; name: string; grid_columns: number; density: Density } | undefined;
-  return row && { id: row.id, name: row.name, layout: { columns: row.grid_columns, density: row.density } };
 }
 
 /** Serviços de um painel, na ordem da grade. */

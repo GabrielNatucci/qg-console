@@ -87,4 +87,23 @@ describe('ServiceCard', () => {
     const html = renderCard(base, () => {});
     expect(html).toMatch(/<button[^>]*class="card__edit[^"]*"[^>]*aria-label="Editar Jellyfin"/);
   });
+
+  it('no formato quadrado mantém nome, grupo, endereço, status e link', () => {
+    const html = render(ServiceCard, { props: { service: { ...base, group: 'Mídia' }, shape: 'square' } }).body;
+    expect(html).toMatch(/<article class="card[^"]*card--square/);
+    expect(text(html)).toContain('Grupo: Mídia');
+    expect(text(html)).toContain('Status: Online');
+    expect(html).toMatch(/href="http:\/\/jellyfin\.lan:8096\/"[^>]*target="_blank"/);
+    expect(renderCard(base)).not.toContain('card--square');
+  });
+
+  it('no formato quadrado, a dica do link mostra o texto inteiro e a latência fica de fora', () => {
+    const service = { ...base, group: 'Mídia', latencyMs: 1500 };
+    const square = render(ServiceCard, { props: { service, shape: 'square' } }).body;
+    expect(square).toMatch(/<a class="card__link[^"]*"[^>]*title="Jellyfin · Mídia · jellyfin\.lan:8096"/);
+    expect(text(square)).not.toContain('1500 ms');
+    const rectangular = renderCard(service);
+    expect(text(rectangular)).toContain('1500 ms');
+    expect(rectangular).not.toMatch(/<a class="card__link[^"]*"[^>]*title=/);
+  });
 });

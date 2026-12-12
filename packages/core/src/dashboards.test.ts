@@ -6,6 +6,7 @@ import {
   createDashboard,
   deleteDashboard,
   getDashboard,
+  getDefaultDashboard,
   listDashboards,
   MAX_DASHBOARD_NAME_LENGTH,
   renameDashboard,
@@ -14,7 +15,7 @@ import {
 import { getAvailability } from './history.js';
 import { openDatabase } from './index.js';
 import { updateDashboardLayout } from './layout.js';
-import { createService, getDefaultDashboard, listServices } from './services.js';
+import { createService, listServices } from './services.js';
 
 let directory: string;
 let path: string;
@@ -43,7 +44,7 @@ describe('painéis', () => {
   it('cria no fim do seletor, com layout padrão, e persiste ao reabrir', () => {
     const database = openDatabase(path);
     const created = createDashboard(database, ' Escritório ');
-    expect(created).toEqual({ id: 2, name: 'Escritório', layout: { columns: 3, density: 'comfortable' } });
+    expect(created).toEqual({ id: 2, name: 'Escritório', layout: { columns: 3, density: 'comfortable' }, appearance: { theme: 'estacao', cardShape: 'rectangular' } });
     expect(() => createDashboard(database, '')).toThrow();
     database.close();
 
@@ -67,7 +68,7 @@ describe('painéis', () => {
     try {
       updateDashboardLayout(database, 1, { columns: 2, density: 'compact' });
       expect(renameDashboard(database, 1, 'Casa')).toBe(true);
-      expect(getDashboard(database, 1)).toEqual({ id: 1, name: 'Casa', layout: { columns: 2, density: 'compact' } });
+      expect(getDashboard(database, 1)).toEqual({ id: 1, name: 'Casa', layout: { columns: 2, density: 'compact' }, appearance: { theme: 'estacao', cardShape: 'rectangular' } });
       expect(renameDashboard(database, 99, 'X')).toBe(false);
       expect(() => renameDashboard(database, 1, ' ')).toThrow();
       expect(getDashboard(database, 1)?.name).toBe('Casa');

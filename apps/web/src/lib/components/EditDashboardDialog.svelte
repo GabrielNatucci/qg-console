@@ -17,6 +17,8 @@
 
   interface Props {
     dashboardName: string;
+    /** Os cartões são quadrados: as colunas valem só para os retangulares. */
+    squareCards?: boolean;
     /** Há outros painéis: só então este pode ser removido. */
     canRemove: boolean;
     /** Abre a confirmação de remoção do painel. */
@@ -34,7 +36,7 @@
     fallbackFocus?: () => HTMLElement | null;
   }
 
-  let { dashboardName, canRemove, onremove, loginHref = '/login', onpreview, onsaved, fallbackFocus }: Props = $props();
+  let { dashboardName, squareCards = false, canRemove, onremove, loginHref = '/login', onpreview, onsaved, fallbackFocus }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let nameInput: HTMLInputElement | undefined = $state();
@@ -221,7 +223,11 @@
               {errors.columns}
             </p>
           {:else}
-            <p id="{id}-columns-hint" class="qg-field__hint">Em telas estreitas, a grade usa menos colunas.</p>
+            <p id="{id}-columns-hint" class="qg-field__hint">
+              {squareCards
+                ? 'Vale para cartões retangulares. Os quadrados ocupam quantas colunas couberem.'
+                : 'Em telas estreitas, a grade usa menos colunas.'}
+            </p>
           {/if}
         </div>
 

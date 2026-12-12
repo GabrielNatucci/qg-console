@@ -32,6 +32,9 @@
   --qg-color-band-offline: #ffc0a7;
   --qg-color-band-bar: #8eb8ff;
   --qg-color-band-bar-alert: #ffaa8a;
+  /* Fundo atrás dos modais e sombra de menus */
+  --qg-color-backdrop: rgb(21 38 60 / 0.45);
+  --qg-color-shadow: rgb(21 38 60 / 0.18);
 
   /* Tipografia */
   --qg-font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Roboto, Arial,
@@ -63,6 +66,7 @@
   --qg-grid-column-gap: 1.125rem; /* 18px */
   --qg-grid-row-gap: 0.5rem; /* 8px */
   --qg-card-min-width: 17.5rem; /* 280px: abaixo disso a grade usa menos colunas */
+  --qg-square-card-size: 8.25rem; /* 132px: largura mínima do cartão quadrado */
   --qg-card-padding: 0.8125rem; /* 13px */
   --qg-card-icon-size: 2.375rem; /* 38px */
 
@@ -71,4 +75,92 @@
   --qg-radius-md: 8px;
   --qg-radius-icon: 9px;
   --qg-radius-lg: 10px;
+}
+
+/*
+ * Temas escuros e Âmbar: só as cores mudam. Os valores vêm das telas do design
+ * (QGos · Obsidiana, Maré e Âmbar); o contraste do texto é conferido por um teste.
+ */
+[data-theme='obsidiana'] {
+  color-scheme: dark;
+  --qg-color-canvas: #111419;
+  --qg-color-surface: #191d25;
+  --qg-color-surface-selected: #302645;
+  --qg-color-border: #333b4d;
+  --qg-color-text: #f2f4ff;
+  --qg-color-text-muted: #a9b3c4;
+  --qg-color-accent: #beb1ff;
+  --qg-color-on-accent: #20143c;
+  --qg-color-status-online: #9de6c7;
+  --qg-color-status-offline: #ffaf97;
+  --qg-color-status-stale: #f2cf8a;
+  --qg-color-icon-lavender: #302645;
+  --qg-color-icon-sky: #302645;
+  --qg-color-icon-mint: #302645;
+  --qg-color-focus: #beb1ff;
+  --qg-color-band: #242037;
+  --qg-color-on-band: #f5efff;
+  --qg-color-on-band-muted: #c4b8eb;
+  --qg-color-band-divider: #42365e;
+  --qg-color-band-offline: #ffc0a7;
+  --qg-color-band-bar: #c4afff;
+  --qg-color-band-bar-alert: #ffaa8a;
+  --qg-color-backdrop: rgb(0 0 0 / 0.6);
+  --qg-color-shadow: rgb(0 0 0 / 0.45);
+}
+
+[data-theme='mare'] {
+  color-scheme: dark;
+  --qg-color-canvas: #092e36;
+  --qg-color-surface: #103d44;
+  --qg-color-surface-selected: #20565c;
+  --qg-color-border: #326169;
+  --qg-color-text: #eaf9f5;
+  --qg-color-text-muted: #abd3d0;
+  --qg-color-accent: #b8f3dc;
+  --qg-color-on-accent: #103d40;
+  --qg-color-status-online: #b9f4d4;
+  --qg-color-status-offline: #ffc4a4;
+  --qg-color-status-stale: #f6d88f;
+  --qg-color-icon-lavender: #20565c;
+  --qg-color-icon-sky: #20565c;
+  --qg-color-icon-mint: #20565c;
+  --qg-color-focus: #b8f3dc;
+  --qg-color-band: #174a52;
+  --qg-color-on-band: #ecfffa;
+  --qg-color-on-band-muted: #b3deda;
+  --qg-color-band-divider: #316970;
+  --qg-color-band-offline: #ffc0a7;
+  --qg-color-band-bar: #a5f3d7;
+  --qg-color-band-bar-alert: #ffaa8a;
+  --qg-color-backdrop: rgb(2 20 24 / 0.6);
+  --qg-color-shadow: rgb(2 20 24 / 0.45);
+}
+
+[data-theme='ambar'] {
+  color-scheme: light;
+  --qg-color-canvas: #eee7db;
+  --qg-color-surface: #faf5ec;
+  --qg-color-surface-selected: #f2e1cf;
+  --qg-color-border: #d7c5b2;
+  --qg-color-text: #32251e;
+  --qg-color-text-muted: #68574c;
+  --qg-color-accent: #90371e;
+  --qg-color-on-accent: #ffffff;
+  --qg-color-status-online: #26614c;
+  --qg-color-status-offline: #96351e;
+  --qg-color-status-stale: #7a4a06;
+  --qg-color-icon-lavender: #e7e3f6;
+  --qg-color-icon-sky: #f2e1cf;
+  --qg-color-icon-mint: #ddeee7;
+  --qg-color-focus: #90371e;
+  --qg-color-band: #4c2b24;
+  --qg-color-on-band: #fff4e6;
+  --qg-color-on-band-muted: #f0cdb6;
+  --qg-color-band-divider: #714c3e;
+  --qg-color-band-offline: #ffc0a7;
+  --qg-color-band-bar: #ffb36f;
+  --qg-color-band-bar-alert: #ff8873;
+  --qg-color-backdrop: rgb(50 37 30 / 0.45);
+  --qg-color-shadow: rgb(50 37 30 / 0.18);
 }

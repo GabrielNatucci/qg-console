@@ -6,13 +6,15 @@
   import RemoveServiceDialog from '$lib/components/RemoveServiceDialog.svelte';
   import ServiceCard from '$lib/components/ServiceCard.svelte';
   import ServiceDialog from '$lib/components/ServiceDialog.svelte';
+  import SettingsDialog from '$lib/components/SettingsDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import { loginHref as buildLoginHref } from '$lib/login';
   import { takeServiceDraft } from '$lib/service-draft';
   import { goto } from '$app/navigation';
   import { navigating } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { Dashboard, DashboardSummary } from '@qg/core';
+  import type { DashboardAppearance } from '$lib/appearance-view';
   import type { Availability } from '$lib/availability';
   import type { DashboardLayout } from '$lib/layout-view';
   import { serviceGroups, type EditedService, type ServiceView } from '$lib/service-view';
@@ -57,6 +59,29 @@
   const layout = $derived(
     layoutPreview ?? (savedLayout?.base === data.dashboard ? savedLayout.layout : dashboard.layout)
   );
+
+  // Aparência (tema e formato dos cartões): prévia do modal Configurações, a
+  // confirmada pelo servidor até os dados recarregarem, ou a salva.
+  let settingsDialog: SettingsDialog | undefined = $state();
+  let appearancePreview: DashboardAppearance | undefined = $state();
+  let savedAppearance: { appearance: DashboardAppearance; base: typeof data.dashboard } | undefined = $state.raw();
+  const appearance = $derived(
+    appearancePreview ??
+      (savedAppearance?.base === data.dashboard ? savedAppearance.appearance : dashboard.appearance)
+  );
+
+  // O servidor já entrega o HTML com o tema; aqui ele acompanha a prévia e a troca de painel.
+  $effect(() => {
+    document.documentElement.dataset.theme = appearance.theme;
+  });
+  // Ao sair do painel (por exemplo, para o login com o modal aberto), fica o tema
+  // salvo, não o da prévia, como num carregamento direto da página seguinte.
+  const savedTheme = $derived(
+    (savedAppearance?.base === data.dashboard ? savedAppearance.appearance : dashboard.appearance).theme
+  );
+  onDestroy(() => {
+    if (typeof document !== 'undefined') document.documentElement.dataset.theme = savedTheme;
+  });
 
   const dashboardName = $derived(dashboard.name);
   const dashboardPath = $derived(`/painel/${data.dashboard.id}`);
@@ -199,6 +224,7 @@
   {loginHref}
   onAddService={openAddDialog}
   onEditDashboard={openLayoutDialog}
+  onSettings={() => settingsDialog?.open(appearance)}
   onNewDashboard={() => newDashboardDialog?.open()}
 />
 
@@ -237,13 +263,17 @@
       <ul
         class="services"
         class:services--compact={layout.density === 'compact'}
+        class:services--square={appearance.cardShape === 'square'}
+        data-card-shape={appearance.cardShape}
         role="list"
         style:--qg-grid-columns={layout.columns}
         data-columns={layout.columns}
         data-density={layout.density}
       >
         {#each visibleServices as service (service.id)}
-          <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
+          <li>
+            <ServiceCard {service} shape={appearance.cardShape} onedit={data.admin ? openEditDialog : undefined} />
+          </li>
         {/each}
       </ul>
     {:else}
@@ -301,7 +331,16 @@
     {loginHref}
     oncancel={() => document.getElementById('edit-dashboard-button')?.focus()}
   />
+  <SettingsDialog
+    bind:this={settingsDialog}
+    {dashboardName}
+    {loginHref}
+    onpreview={(preview) => (appearancePreview = preview)}
+    onsaved={(saved) => (savedAppearance = { appearance: saved, base: data.dashboard })}
+    fallbackFocus={() => document.getElementById('settings-button')}
+  />
   <EditDashboardDialog
+    squareCards={appearance.cardShape === 'square'}
     bind:this={layoutDialog}
     {dashboardName}
     canRemove={dashboards.length > 1}
@@ -361,6 +400,27 @@
   }
 
   /* Densidade compacta: cartões e espaços menores. */
+  /*
+   * Cartões quadrados: tamanho fixo, quantos couberem na largura (as colunas do
+   * Editar painel valem para os retangulares).
+   */
+  .services--square {
+    --qg-grid-column-gap: 0.875rem;
+    --qg-grid-row-gap: 0.875rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--qg-square-card-size)), 1fr));
+  }
+
+  .services--square > li {
+    display: flex;
+    container-type: inline-size;
+  }
+
+  .services--square.services--compact {
+    --qg-grid-column-gap: 0.625rem;
+    --qg-grid-row-gap: 0.625rem;
+    --qg-square-card-size: 7.75rem;
+  }
+
   .services--compact {
     --qg-grid-column-gap: 0.75rem;
     --qg-grid-row-gap: 0.375rem;
@@ -384,9 +444,16 @@
     padding: 0 2.25rem 0 0.8125rem;
     border: 1px solid var(--qg-color-border);
     border-radius: var(--qg-radius-md);
-    background: var(--qg-color-surface)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6Z' fill='%234d6178'/%3E%3C/svg%3E")
-      no-repeat right 0.8125rem center;
+    /* Seta ▾ desenhada com a cor do texto, para acompanhar o tema. */
+    background-color: var(--qg-color-surface);
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+      right 1.125rem center,
+      right 0.8125rem center;
+    background-size: 0.3125rem 0.3125rem;
+    background-repeat: no-repeat;
     color: var(--qg-color-text);
     font: inherit;
     font-size: var(--qg-text-sm);

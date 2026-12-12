@@ -1,4 +1,4 @@
-import { ensureAdmin, getDatabase, isValidSession } from '@qg/core';
+import { ensureAdmin, getDashboard, getDatabase, getDefaultDashboard, isValidSession } from '@qg/core';
 import { json, type Handle, type RequestEvent, type ServerInit } from '@sveltejs/kit';
 import {
   clearSessionCookie,
@@ -7,6 +7,7 @@ import {
   PUBLIC_WRITE_PATHS,
   SESSION_COOKIE
 } from '$lib/server/security';
+import { safeReturnPath } from '$lib/login';
 
 export const init: ServerInit = async () => {
   const password = process.env.QG_ADMIN_PASSWORD || undefined;
@@ -35,8 +36,24 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
 
-  return resolve(event);
+  // O tema vem do painel aberto (a página define `locals.theme` no load). O login
+  // usa o do painel de onde o admin veio; as demais páginas, o do primeiro painel.
+  let theme: string | undefined;
+  return resolve(event, {
+    transformPageChunk: ({ html }) => {
+      theme ??= event.locals.theme ?? fallbackTheme(event.url);
+      return html.replace('%qg.theme%', theme);
+    }
+  });
 };
+
+/** Tema das páginas que não são de um painel. */
+function fallbackTheme(url: URL) {
+  const database = getDatabase();
+  const next = url.pathname === '/login' ? /^\/painel\/(\d+)$/.exec(safeReturnPath(url.searchParams.get('next'))) : null;
+  const dashboard = (next && getDashboard(database, Number(next[1]))) || getDefaultDashboard(database);
+  return dashboard?.appearance.theme ?? 'estacao';
+}
 
 /**
  * Recusa uma escrita. Formulários com `use:enhance` esperam a resposta no formato
