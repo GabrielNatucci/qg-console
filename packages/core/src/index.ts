@@ -21,7 +21,9 @@ export const migrations = [
   '006_dashboard_layout.sql',
   '007_service_groups_icons.sql',
   '008_dashboard_appearance.sql',
-  '009_dashboard_widgets.sql'
+  '009_dashboard_widgets.sql',
+  '010_drop_service_groups.sql',
+  '011_app_theme.sql'
 ];
 
 let database: DatabaseSync | undefined;

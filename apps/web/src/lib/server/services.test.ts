@@ -17,6 +17,7 @@ import { handle } from '../../hooks.server';
 import { GET as getServices } from '../../routes/api/services/+server';
 import { GET as getWeather } from '../../routes/api/weather/+server';
 import { load as loadRoot } from '../../routes/+page.server';
+import { load as loadLayout } from '../../routes/+layout.server';
 import { actions, load } from '../../routes/painel/[id=integer]/+page.server';
 import type { Availability } from '$lib/availability';
 import type { ServiceView } from '$lib/service-view';
@@ -39,7 +40,7 @@ afterEach(() => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = any;
 
-const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, group: null, icon: null };
+const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, icon: null };
 
 function addService(fields: Record<string, string>, admin = true, dashboard = 1) {
   const request = formRequest(`/painel/${dashboard}?/addService`, fields);
@@ -182,28 +183,32 @@ describe('status ao vivo', () => {
   });
 });
 
-describe('grupos e ícones', () => {
-  it('cadastra e edita grupo e ícone pelo formulário', async () => {
-    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' })).toEqual({
-      saved: 1
-    });
-    expect(loadPage().services[0]).toMatchObject({ group: 'Mídia', icon: 'media' });
-    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', group: '', icon: '' });
-    expect(loadPage().services[0]).toMatchObject({ group: null, icon: null });
+describe('ícones', () => {
+  it('cadastra e edita o ícone pelo formulário', async () => {
+    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' })).toEqual({ saved: 1 });
+    expect(loadPage().services[0]).toMatchObject({ icon: 'media' });
+    expect(loadPage().services[0]).not.toHaveProperty('group');
+    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', icon: '' });
+    expect(loadPage().services[0]).toMatchObject({ icon: null });
   });
 
-  it('editar sem os campos mantém grupo e ícone', async () => {
-    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' });
+  it('editar sem o campo mantém o ícone', async () => {
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' });
     await runAction('updateService', { id: '1', name: 'Jellyfin 2', url: 'http://jellyfin.lan' });
-    expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', group: 'Mídia', icon: 'media' });
+    expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', icon: 'media' });
   });
 
-  it('recusa ícone fora do catálogo e grupo longo demais, devolvendo o que foi digitado', async () => {
-    const result = await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'g'.repeat(41), icon: 'x' });
+  it('ignora um campo de grupo enviado por um formulário antigo', async () => {
+    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia' })).toEqual({ saved: 1 });
+    expect(loadPage().services[0]).not.toHaveProperty('group');
+  });
+
+  it('recusa ícone fora do catálogo, devolvendo o que foi digitado', async () => {
+    const result = await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'x' });
     expect(isActionFailure(result)).toBe(true);
-    const data = (result as { data: { values: { group: string }; errors: Record<string, string> } }).data;
-    expect(Object.keys(data.errors).sort()).toEqual(['group', 'icon']);
-    expect(data.values.group).toBe('g'.repeat(41));
+    const data = (result as { data: { values: { icon: string }; errors: Record<string, string> } }).data;
+    expect(Object.keys(data.errors)).toEqual(['icon']);
+    expect(data.values.icon).toBe('x');
     expect(loadPage().services).toEqual([]);
   });
 });
@@ -360,8 +365,8 @@ describe('vários painéis', () => {
 
   it('serviços e layout de um painel não aparecem no outro', async () => {
     const office = await createDashboard('Escritório');
-    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia' });
-    await addService({ name: 'Impressora', url: 'http://printer.lan', group: 'Escritório' }, true, office);
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan' });
+    await addService({ name: 'Impressora', url: 'http://printer.lan' }, true, office);
     await runAction('saveLayout', { columns: '1', density: 'compact' }, true, office);
 
     expect(loadPage(1).services.map((service) => service.name)).toEqual(['Jellyfin']);
@@ -422,7 +427,7 @@ describe('vários painéis', () => {
 });
 
 describe('temas e formato dos cartões', () => {
-  it('salva por painel, persiste e define o tema da página', async () => {
+  it('salva o formato por painel e o tema da aplicação toda, persiste e define o tema da página', async () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
     expect(await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office)).toEqual({
       appearance: { theme: 'mare', cardShape: 'square' },
@@ -432,7 +437,17 @@ describe('temas e formato dos cartões', () => {
     const locals: Record<string, unknown> = { admin: false };
     expect(loadPage(office, locals).dashboard.appearance).toEqual({ theme: 'mare', cardShape: 'square' });
     expect(locals.theme).toBe('mare');
-    expect(loadPage(1).dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
+    // O outro painel muda de tema junto e mantém o próprio formato.
+    const otherLocals: Record<string, unknown> = { admin: false };
+    expect(loadPage(1, otherLocals).dashboard.appearance).toEqual({ theme: 'mare', cardShape: 'rectangular' });
+    expect(otherLocals.theme).toBe('mare');
+  });
+
+  it('o polling de outro painel recebe o tema novo', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    await runAction('saveAppearance', { theme: 'obsidiana', cardShape: 'square' }, true, office);
+    const body = await (await poll('?dashboard=1')).json();
+    expect(body.dashboard.appearance).toEqual({ theme: 'obsidiana', cardShape: 'rectangular' });
   });
 
   it('recusa valores fora das opções e exige login', async () => {
@@ -443,7 +458,33 @@ describe('temas e formato dos cartões', () => {
     expect(loadPage().dashboard.appearance).toEqual({ theme: 'estacao', cardShape: 'rectangular' });
   });
 
-  it('o hook escreve o tema do painel no HTML', async () => {
+  it('mantém o tema atual quando o admin não mexeu nele (modal aberto antes de outra aba trocar)', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    // Outra aba troca o tema para Âmbar depois que este modal abriu em Estação.
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'rectangular' }, true, office);
+    const saved = await runAction('saveAppearance', { themeChanged: '0', theme: 'estacao', cardShape: 'square' });
+    expect(saved).toMatchObject({ appearance: { theme: 'ambar', cardShape: 'square' } });
+    expect(loadPage().dashboard.appearance).toEqual({ theme: 'ambar', cardShape: 'square' });
+    // Escolher um tema no modal grava a escolha, mesmo que seja o de quando ele abriu.
+    await runAction('saveAppearance', { themeChanged: '1', theme: 'estacao', cardShape: 'square' });
+    expect(loadPage(office).dashboard.appearance.theme).toBe('estacao');
+    // Sem o campo (formulário antigo), grava o tema enviado.
+    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' });
+    expect(loadPage(office).dashboard.appearance.theme).toBe('mare');
+  });
+
+  it('o layout entrega o tema atual a cada navegação', async () => {
+    const layoutTheme = () => {
+      const locals: Record<string, unknown> = { admin: false };
+      const url = new URL('http://qg.test/login');
+      return (loadLayout({ locals, url } as AnyEvent) as { theme: string }).theme;
+    };
+    expect(layoutTheme()).toBe('estacao');
+    await runAction('saveAppearance', { theme: 'obsidiana', cardShape: 'rectangular' });
+    expect(layoutTheme()).toBe('obsidiana');
+  });
+
+  it('o hook escreve no HTML o tema lido pela página', async () => {
     const request = new Request('http://qg.test/painel/1');
     const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
     let transformed = '';
@@ -458,10 +499,11 @@ describe('temas e formato dos cartões', () => {
     expect(transformed).toBe('<html data-theme="obsidiana">');
   });
 
-  it('o login usa o tema do painel de origem; as outras páginas, o do primeiro painel', async () => {
+  it('login, erros e demais páginas usam o tema da aplicação', async () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
-    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office);
-    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' }, true, 1);
+    await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, 1);
+    // O último tema salvo, em qualquer painel, vale para tudo.
+    await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' }, true, office);
     async function themeOf(path: string) {
       const request = new Request(`http://qg.test${path}`);
       const event = { request, url: new URL(request.url), cookies: { get: () => undefined }, locals: {} } as AnyEvent;
@@ -475,7 +517,8 @@ describe('temas e formato dos cartões', () => {
       });
       return transformed;
     }
-    expect(await themeOf(`/login?next=%2Fpainel%2F${office}`)).toBe('mare');
+    expect(await themeOf(`/login?next=%2Fpainel%2F${office}`)).toBe('ambar');
+    expect(await themeOf('/login?next=%2Fpainel%2F1')).toBe('ambar');
     expect(await themeOf('/login?next=%2Fpainel%2F999')).toBe('ambar');
     expect(await themeOf('/login')).toBe('ambar');
     expect(await themeOf('/inexistente')).toBe('ambar');

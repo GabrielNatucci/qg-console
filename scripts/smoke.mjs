@@ -15,7 +15,7 @@ const response = await fetch(new URL(home, origin));
 assert.equal(response.status, 200, `GET ${home} deve responder 200`);
 const html = await response.text();
 assert.match(html, /<a[^>]*href="\/painel\/\d+"[^>]*aria-current="page"/, 'seletor marca o painel atual');
-assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema do painel');
+assert.match(html, /<html[^>]*data-theme="(estacao|obsidiana|mare|ambar)"/, 'página com o tema da aplicação');
 const missing = await fetch(new URL('/painel/999999', origin));
 assert.equal(missing.status, 404, 'painel inexistente responde 404');
 const missingHtml = await missing.text();
@@ -80,7 +80,6 @@ function parseCards(page) {
     // Todo cartão tem um ícone: o escolhido ou o padrão.
     const icon = card.match(/class="card__icon[^"]*"[^>]*><svg[^>]*data-icon="([\w-]+)"/);
     assert.ok(icon, `${label}: ícone`);
-    const group = card.match(/<p class="card__group[^"]*">([\s\S]*?)<\/p>/);
 
     return {
       name: text(name[1]),
@@ -89,7 +88,8 @@ function parseCards(page) {
       url: link[1],
       host: text(host[1]),
       icon: icon[1],
-      group: group ? text(group[1]).replace(/^Grupo: /, '') : null
+      // Os grupos foram removidos (#40): nenhum cartão mostra a linha do grupo.
+      hasGroup: /card__group/.test(card)
     };
   });
 }
@@ -249,39 +249,26 @@ if (adminPassword) {
   assert.ok(afterEdit, 'cartão mostra o nome editado');
   assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
   assert.equal(afterEdit.icon, 'default', 'serviço sem ícone usa o ícone padrão');
-  assert.equal(afterEdit.group, null, 'serviço sem grupo não mostra grupo');
+  assert.equal(afterEdit.hasGroup, false, 'cartão não mostra grupo');
 
-  // Grupos e ícones: persistem, aparecem no cartão e alimentam o filtro da grade.
-  const groupName = `Smoke grupo ${Date.now()}`;
+  // Ícones: persistem e aparecem no cartão. Os grupos foram removidos: um campo
+  // `group` enviado por um formulário antigo é ignorado, e a grade não tem filtro.
   const badIcon = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
   assert.equal(badIcon.result.status, 400, 'ícone fora do catálogo é recusado');
-  const grouped = await action(`${home}?/updateService`, cookie, {
+  const withIcon = await action(`${home}?/updateService`, cookie, {
     id,
     name: editedName,
     url: 'https://smoke.invalid:8443/',
-    group: `  ${groupName.toUpperCase()}  `,
+    group: 'Smoke grupo',
     icon: 'media'
   });
-  assert.equal(grouped.result.type, 'success', 'edição com grupo e ícone');
-  const groupedPage = await (await fetch(origin)).text();
-  const groupedCard = parseCards(groupedPage).find((item) => item.name === editedName);
-  assert.equal(groupedCard.icon, 'media', 'cartão mostra o ícone escolhido');
-  assert.equal(groupedCard.group, groupName.toUpperCase(), 'cartão mostra o grupo');
-  const filter = groupedPage.match(/<select[^>]*id="group-filter"[^>]*>([\s\S]*?)<\/select>/);
-  assert.ok(filter, 'filtro de grupos acima da grade');
-  assert.match(filter[1], /<option value=""[^>]*>Todos os grupos<\/option>/, 'filtro começa em Todos os grupos');
-  assert.ok(filter[1].includes(`>${groupName.toUpperCase()}</option>`), 'filtro oferece o grupo cadastrado');
-  // Mesmo nome com outra caixa reaproveita a grafia do grupo existente.
-  const sameGroup = await action(`${home}?/addService`, cookie, { name: `${serviceName} mesmo grupo`, url: 'http://smoke.invalid/', group: groupName.toLowerCase() });
-  assert.equal(sameGroup.result.type, 'success', 'cadastro no mesmo grupo');
-  const sameGroupFlat = JSON.parse(sameGroup.result.data);
-  const sameGroupId = String(sameGroupFlat[sameGroupFlat[0].saved]);
-  assert.equal(
-    parseCards(await (await fetch(origin)).text()).find((item) => item.name === `${serviceName} mesmo grupo`).group,
-    groupName.toUpperCase(),
-    'grupo com outra caixa usa a grafia existente'
-  );
-  await action(`${home}?/deleteService`, cookie, { id: sameGroupId });
+  assert.equal(withIcon.result.type, 'success', 'edição com ícone (grupo ignorado)');
+  const iconPage = await (await fetch(origin)).text();
+  const iconCard = parseCards(iconPage).find((item) => item.name === editedName);
+  assert.equal(iconCard.icon, 'media', 'cartão mostra o ícone escolhido');
+  assert.equal(iconCard.hasGroup, false, 'grupo enviado não aparece no cartão');
+  assert.doesNotMatch(iconPage, /id="group-filter"|Todos os grupos/, 'grade sem filtro de grupos');
+  assert.doesNotMatch(adminPage, /Novo grupo|name="group"/, 'modal de serviço sem campo Grupo');
 
   // Layout da grade: salvo por painel, exige login e persiste ao recarregar.
   const gridLayout = (page) => {
@@ -434,31 +421,51 @@ if (adminPassword) {
     assert.deepEqual(gridLayout(homePage).columns, originalLayout.columns, 'layout do primeiro painel não muda');
   }
   assert.ok(homePage.includes(`>${dashboardName}</span>`), 'seletor lista o painel novo');
-  // Temas e formato dos cartões: salvos por painel e aplicados no HTML.
+  // Tema da aplicação (o mesmo em todos os painéis e no login) e formato dos
+  // cartões (por painel), aplicados no HTML.
   const themeOf = (page) => page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
   const cardShapeOf = (page) => page.match(/<ul[^>]*class="services[^"]*"[^>]*data-card-shape="(\w+)"/)?.[1];
-  assert.equal(themeOf(otherPage), 'estacao', 'painel novo começa no tema Estação');
+  const appTheme = themeOf(homePage);
+  assert.equal(themeOf(otherPage), appTheme, 'painel novo usa o tema da aplicação');
   assert.equal(cardShapeOf(otherPage), 'rectangular', 'painel novo começa com cartões retangulares');
   assert.match(adminPage, /<dialog[^>]*>[\s\S]*Configurações[\s\S]*Obsidiana[\s\S]*Maré[\s\S]*Âmbar[\s\S]*Quadrados/, 'modal Configurações presente');
   const settingsButton = adminPage.match(/<button[^>]*aria-label="Configurações"[^>]*>/)?.[0];
   assert.ok(settingsButton && !/\sdisabled/.test(settingsButton), 'botão Configurações habilitado');
   assert.equal((await action(`${otherPath}?/saveAppearance`, undefined, { theme: 'mare', cardShape: 'square' })).status, 401, 'configurações sem sessão são recusadas');
   assert.equal((await action(`${otherPath}?/saveAppearance`, cookie, { theme: 'neon', cardShape: 'square' })).result.status, 400, 'tema fora das opções é recusado');
-  for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
-    const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
-    assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
-    const themedPage = await (await fetch(new URL(otherPath, origin))).text();
-    assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
-    assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
+  const homeShape = cardShapeOf(homePage);
+  // O tema muda a aplicação toda: o `finally` devolve o tema original mesmo se
+  // uma verificação falhar (o smoke pode rodar numa instalação em uso).
+  try {
+    for (const [theme, cardShape] of [['obsidiana', 'square'], ['mare', 'rectangular'], ['ambar', 'square']]) {
+      const savedAppearance = await action(`${otherPath}?/saveAppearance`, cookie, { theme, cardShape });
+      assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
+      const themedPage = await (await fetch(new URL(otherPath, origin))).text();
+      assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
+      assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
+      const homeThemed = await (await fetch(new URL(home, origin))).text();
+      assert.equal(themeOf(homeThemed), theme, `tema ${theme} vale também para o primeiro painel`);
+      assert.equal(cardShapeOf(homeThemed), homeShape, 'o formato dos cartões de um painel não muda o outro');
+      assert.equal(themeOf(await (await fetch(new URL('/login', origin))).text()), theme, `login usa o tema ${theme}`);
+      assert.equal(themeOf(await (await fetch(new URL('/painel/999999', origin))).text()), theme, `página de erro usa o tema ${theme}`);
+    }
+    // Modal aberto antes de outra aba trocar o tema: sem mexer no tema, salvar
+    // só o formato mantém o tema atual.
+    const keptTheme = await action(`${otherPath}?/saveAppearance`, cookie, { themeChanged: '0', theme: 'obsidiana', cardShape: 'rectangular' });
+    assert.equal(keptTheme.result.type, 'success', 'salvar só o formato');
+    assert.equal(themeOf(await (await fetch(new URL(otherPath, origin))).text()), 'ambar', 'tema não mexido no modal não sobrescreve o atual');
+  } finally {
+    const restored = await action(`${otherPath}?/saveAppearance`, cookie, { theme: appTheme, cardShape: 'rectangular' });
+    assert.equal(restored.result.type, 'success', 'tema original restaurado');
   }
-  assert.equal(themeOf(await (await fetch(new URL(home, origin))).text()), themeOf(homePage), 'o tema de um painel não muda o outro');
 
   // Relógio e clima: alternar o conteúdo dos widgets persiste, por painel.
   const widgetsOf = (page) => (showsClock(page) ? 'clock-weather' : 'health');
   assert.equal(widgetsOf(otherPage), 'health', 'painel novo começa com Saúde da rede');
   const homeWidgets = widgetsOf(homePage);
   assert.match(adminPage, /Conteúdo dos widgets[\s\S]*Saúde da rede[\s\S]*Relógio e clima/, 'modal oferece o conteúdo dos widgets');
-  const clockFields = { theme: 'ambar', cardShape: 'square', widgets: 'clock-weather' };
+  // Mantém o tema original da aplicação: o modal sempre envia o tema junto.
+  const clockFields = { theme: appTheme, cardShape: 'square', widgets: 'clock-weather' };
   assert.equal(
     (await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'Marte/Olympus', weatherCity: 'Recife' })).result.status,
     400,

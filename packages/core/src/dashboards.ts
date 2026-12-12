@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { CardShape, DashboardAppearance, Theme } from './appearance.js';
+import { getAppTheme, type CardShape, type DashboardAppearance, type Theme } from './appearance.js';
 import type { DashboardLayout, Density } from './layout.js';
 import type { DashboardWidgets, WidgetContent } from './widgets.js';
 
@@ -8,7 +8,7 @@ export interface Dashboard {
   name: string;
   /** Colunas e densidade da grade. */
   layout: DashboardLayout;
-  /** Tema e formato dos cartões. */
+  /** Tema (o da aplicação, igual em todos os painéis) e formato dos cartões. */
   appearance: DashboardAppearance;
   /** Conteúdo da faixa de widgets, fuso do relógio e cidade do clima. */
   widgets: DashboardWidgets;
@@ -52,21 +52,20 @@ interface DashboardRow {
   name: string;
   grid_columns: number;
   density: Density;
-  theme: Theme;
   card_shape: CardShape;
   widgets: WidgetContent;
   time_zone: string;
   weather_city: string;
 }
 
-const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, theme, card_shape, widgets, time_zone, weather_city';
+const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, card_shape, widgets, time_zone, weather_city';
 
-function toDashboard(row: DashboardRow): Dashboard {
+function toDashboard(row: DashboardRow, theme: Theme): Dashboard {
   return {
     id: row.id,
     name: row.name,
     layout: { columns: row.grid_columns, density: row.density },
-    appearance: { theme: row.theme, cardShape: row.card_shape },
+    appearance: { theme, cardShape: row.card_shape },
     widgets: { content: row.widgets, timeZone: row.time_zone, weatherCity: row.weather_city }
   };
 }
@@ -76,7 +75,7 @@ export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefin
   const row = database.prepare(`SELECT ${DASHBOARD_COLUMNS} FROM dashboards ORDER BY position, id LIMIT 1`).get() as
     | DashboardRow
     | undefined;
-  return row && toDashboard(row);
+  return row && toDashboard(row, getAppTheme(database));
 }
 
 /** Painéis na ordem do seletor (ordem de criação). */
@@ -88,7 +87,7 @@ export function getDashboard(database: DatabaseSync, id: number): Dashboard | un
   const row = database.prepare(`SELECT ${DASHBOARD_COLUMNS} FROM dashboards WHERE id = ?`).get(id) as
     | DashboardRow
     | undefined;
-  return row && toDashboard(row);
+  return row && toDashboard(row, getAppTheme(database));
 }
 
 /** Cria um painel vazio, no fim do seletor, com o layout padrão. Lança um erro se o nome for inválido. */
@@ -100,7 +99,7 @@ export function createDashboard(database: DatabaseSync, name: string): Dashboard
        RETURNING ${DASHBOARD_COLUMNS}`
     )
     .get(assertName(name)) as unknown as DashboardRow;
-  return toDashboard(row);
+  return toDashboard(row, getAppTheme(database));
 }
 
 /** Renomeia um painel. Devolve `false` se ele não existir. Lança um erro se o nome for inválido. */

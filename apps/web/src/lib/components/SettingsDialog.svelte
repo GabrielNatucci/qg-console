@@ -2,7 +2,7 @@
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     CARD_SHAPE_LABELS,
     CARD_SHAPES,
@@ -11,6 +11,7 @@
     WIDGET_CONTENT_LABELS,
     WIDGET_CONTENTS,
     type AppearanceFormErrors,
+    type Theme,
     type DashboardSettings,
     type WidgetContent
   } from '$lib/appearance-view';
@@ -30,9 +31,14 @@
     fallbackFocus?: () => HTMLElement | null;
     /** Link de Entrar, que volta para este painel depois do login. */
     loginHref?: string;
+    /**
+     * Tema atual da aplicação (o painel o atualiza pelo polling). Enquanto o admin
+     * não mexe no tema, o modal acompanha este valor, inclusive na prévia.
+     */
+    appTheme?: Theme;
   }
 
-  let { dashboardName, onpreview, onsaved, fallbackFocus, loginHref = '/login' }: Props = $props();
+  let { dashboardName, onpreview, onsaved, fallbackFocus, loginHref = '/login', appTheme }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let values = $state({
@@ -41,6 +47,23 @@
     widgets: 'health' as WidgetContent,
     timeZone: 'America/Sao_Paulo',
     weatherCity: 'São Paulo'
+  });
+  // O admin escolheu um tema neste modal. Sem escolha, o envio pede ao servidor
+  // para manter o tema atual (que pode ter mudado em outra aba).
+  let themeChanged = $state(false);
+  let isOpen = $state(false);
+  // A página está mostrando a prévia deste modal.
+  let previewing = false;
+
+  // Tema marcado no modal: o escolhido pelo admin ou, sem escolha, o atual da
+  // aplicação (que pode mudar em outra aba com o modal aberto).
+  const shownTheme = $derived(themeChanged || !appTheme ? values.theme : appTheme);
+
+  // Tema trocado em outra aba com o modal aberto e sem escolha do admin: a prévia,
+  // se houver, passa ao tema novo em vez de voltar ao antigo.
+  $effect(() => {
+    void shownTheme;
+    if (isOpen && !themeChanged) untrack(() => previewing && preview());
   });
   const timeZones = $derived(timeZoneOptions(values.timeZone));
   let errors: AppearanceFormErrors = $state({});
@@ -59,6 +82,8 @@
     if (!dialog || dialog.open) return;
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    themeChanged = false;
+    previewing = false;
     values = {
       ...appearance,
       widgets: widgets.content,
@@ -70,25 +95,35 @@
     sessionExpired = false;
     saved = false;
     dialog.showModal();
+    isOpen = true;
     await tick();
     dialog.querySelector<HTMLElement>('input[name="theme"]:checked')?.focus();
   }
 
   function current(): DashboardSettings {
     return {
-      appearance: { theme: values.theme, cardShape: values.cardShape },
+      appearance: { theme: shownTheme, cardShape: values.cardShape },
       widgets: { content: values.widgets, timeZone: values.timeZone, weatherCity: values.weatherCity.trim() }
     };
   }
 
   function preview() {
+    previewing = true;
     onpreview(current());
+  }
+
+  function chooseTheme(theme: Theme) {
+    values.theme = theme;
+    themeChanged = true;
+    preview();
   }
 
   // Ao fechar, a prévia sai: sem salvar (Cancelar, ×, Esc ou clique fora) volta à
   // aparência salva; depois de salvar, a página usa a confirmada pelo servidor e,
   // quando os dados recarregarem, a mais recente (inclusive de outra aba).
   function onclose() {
+    isOpen = false;
+    previewing = false;
     onpreview(undefined);
     const target = opener?.isConnected ? opener : fallbackFocus?.();
     target?.focus();
@@ -184,8 +219,10 @@
     </header>
 
     <form method="POST" action="?/saveAppearance" class="qg-dialog__form" novalidate use:enhance={submit}>
-      <fieldset class="choices" disabled={submitting}>
+      <input type="hidden" name="themeChanged" value={themeChanged ? '1' : '0'} />
+      <fieldset class="choices" disabled={submitting} aria-describedby="{id}-theme-hint">
         <legend class="choices__legend">Tema</legend>
+        <p id="{id}-theme-hint" class="qg-field__hint choices__hint">Vale para todos os painéis.</p>
         <div class="choices__grid">
           {#each THEME_OPTIONS as option (option.value)}
             <label class="choice">
@@ -194,8 +231,8 @@
                 type="radio"
                 name="theme"
                 value={option.value}
-                bind:group={values.theme}
-                onchange={preview}
+                checked={option.value === shownTheme}
+                onchange={() => chooseTheme(option.value)}
               />
               <span
                 class="choice__swatch"
@@ -367,6 +404,11 @@
     color: var(--qg-color-text-muted);
     font-size: var(--qg-text-sm);
     font-weight: var(--qg-weight-bold);
+  }
+
+  /* A legenda já tem margem embaixo: a dica fica entre ela e as opções. */
+  .choices__hint {
+    margin: -0.375rem 0 0.625rem;
   }
 
   .choices__grid {

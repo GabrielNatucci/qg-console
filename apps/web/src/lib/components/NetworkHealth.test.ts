@@ -15,7 +15,6 @@ const service = (status: ServiceStatus): ServiceView => ({
   checkedAt: status === 'pending' || status === 'disabled' ? null : 1_000,
   monitoring: status !== 'disabled',
   ignoreTlsErrors: false,
-  group: null,
   icon: null
 });
 

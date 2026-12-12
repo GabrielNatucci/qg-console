@@ -10,9 +10,7 @@ import {
   deleteService,
   displayHost,
   getService,
-  listGroups,
   listServices,
-  MAX_GROUP_NAME_LENGTH,
   MAX_SERVICE_NAME_LENGTH,
   ServiceValidationError,
   updateService,
@@ -75,7 +73,6 @@ describe('migração 003', () => {
           online: null,
           latencyMs: null,
           checkedAt: null,
-          group: null,
           icon: null
         },
         {
@@ -90,7 +87,6 @@ describe('migração 003', () => {
           online: true,
           latencyMs: 12,
           checkedAt: 1_000,
-          group: null,
           icon: null
         }
       ]);
@@ -325,68 +321,41 @@ describe('deleteService', () => {
   });
 });
 
-describe('grupos e ícones', () => {
-  it('valida e normaliza grupo e ícone', () => {
+describe('ícones', () => {
+  it('valida e normaliza o ícone', () => {
     const base = { name: 'Jellyfin', url: 'http://jellyfin.lan' };
-    expect(validateServiceInput({ ...base, group: 'Novo grupo de mídia' })).toMatchObject({ ok: true });
-    expect(validateServiceInput({ ...base, group: '  Mídia   em casa ', icon: 'media' })).toMatchObject({
+    expect(validateServiceInput({ ...base, icon: 'media' })).toMatchObject({ ok: true, value: { icon: 'media' } });
+    // Vazio vira o ícone padrão; ausente não aparece (mantém o atual na edição).
+    expect(validateServiceInput({ ...base, icon: '' })).toEqual({
       ok: true,
-      value: { group: 'Mídia em casa', icon: 'media' }
-    });
-    // Vazio vira sem grupo e ícone padrão; ausente não aparece (mantém o atual na edição).
-    expect(validateServiceInput({ ...base, group: '  ', icon: '' })).toEqual({
-      ok: true,
-      value: { ...base, url: 'http://jellyfin.lan/', group: null, icon: null }
+      value: { ...base, url: 'http://jellyfin.lan/', icon: null }
     });
     expect(validateServiceInput(base)).toEqual({ ok: true, value: { ...base, url: 'http://jellyfin.lan/' } });
-    expect(validateServiceInput({ ...base, group: 'x'.repeat(MAX_GROUP_NAME_LENGTH + 1), icon: 'toString' })).toEqual({
+    expect(validateServiceInput({ ...base, icon: 'toString' })).toEqual({
       ok: false,
-      errors: {
-        group: `O nome do grupo pode ter no máximo ${MAX_GROUP_NAME_LENGTH} caracteres.`,
-        icon: 'Escolha um ícone do catálogo.'
-      }
+      errors: { icon: 'Escolha um ícone do catálogo.' }
     });
-    expect(validateServiceInput({ ...base, group: 'a\u0007b' })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
-    // Nomes das opções fixas do filtro ficariam iguais a elas na lista.
-    for (const group of ['Sem grupo', ' sem  GRUPO ', 'Todos os grupos', '＋ Novo grupo…', '+ novo grupo...', 'Novo grupo']) {
-      expect(validateServiceInput({ ...base, group })).toMatchObject({ ok: false, errors: { group: expect.any(String) } });
-    }
   });
 
-  it('grava grupo e ícone no cadastro e lista os grupos do painel', () => {
-    const database = openDatabase(path);
-    try {
-      database.prepare("INSERT INTO dashboards (id, name, position) VALUES (2, 'Outro', 1)").run();
-      const jellyfin = createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' });
-      expect(jellyfin).toMatchObject({ group: 'Mídia', icon: 'media' });
-      expect(createService(database, 1, { name: 'Sem', url: 'http://sem.lan' })).toMatchObject({ group: null, icon: null });
-      // Mesmo nome com outra caixa usa a grafia existente.
-      expect(createService(database, 1, { name: 'Plex', url: 'http://plex.lan', group: 'MÍDIA' }).group).toBe('Mídia');
-      createService(database, 1, { name: 'Pi-hole', url: 'http://pihole.lan', group: 'Rede' });
-      createService(database, 1, { name: 'Immich', url: 'http://immich.lan', group: 'Álbuns' });
-      createService(database, 2, { name: 'Outro', url: 'http://outro.lan', group: 'mídia' });
-      expect(listGroups(database, 1)).toEqual(['Álbuns', 'Mídia', 'Rede']);
-      // Cada painel tem seus grupos.
-      expect(listGroups(database, 2)).toEqual(['mídia']);
-    } finally {
-      database.close();
-    }
+  it('ignora o campo de grupo, que não existe mais', () => {
+    const base = { name: 'Jellyfin', url: 'http://jellyfin.lan' };
+    expect(validateServiceInput({ ...base, group: 'Mídia' } as Parameters<typeof validateServiceInput>[0])).toEqual({
+      ok: true,
+      value: { ...base, url: 'http://jellyfin.lan/' }
+    });
   });
 
-  it('altera, mantém ou limpa grupo e ícone na edição', () => {
+  it('grava o ícone no cadastro e altera, mantém ou limpa na edição', () => {
     const database = openDatabase(path);
     try {
-      const service = createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' });
+      const service = createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' });
+      expect(service.icon).toBe('media');
+      expect(createService(database, 1, { name: 'Sem', url: 'http://sem.lan' }).icon).toBeNull();
       const base = { name: 'Jellyfin', url: 'http://jellyfin.lan' };
-      expect(updateService(database, service.id, base)).toMatchObject({ group: 'Mídia', icon: 'media' });
-      expect(updateService(database, service.id, { ...base, group: 'Filmes', icon: 'photos' })).toMatchObject({
-        group: 'Filmes',
-        icon: 'photos'
-      });
-      // O próprio serviço não conta como grafia existente: dá para trocar a caixa.
-      expect(updateService(database, service.id, { ...base, group: 'FILMES' })?.group).toBe('FILMES');
-      expect(updateService(database, service.id, { ...base, group: null, icon: null })).toMatchObject({ group: null, icon: null });
-      expect(updateService(database, 999, { ...base, group: 'X' })).toBeUndefined();
+      expect(updateService(database, service.id, base)?.icon).toBe('media');
+      expect(updateService(database, service.id, { ...base, icon: 'photos' })?.icon).toBe('photos');
+      expect(updateService(database, service.id, { ...base, icon: null })?.icon).toBeNull();
+      expect(updateService(database, 999, base)).toBeUndefined();
     } finally {
       database.close();
     }
@@ -398,6 +367,34 @@ describe('grupos e ícones', () => {
       const service = createService(database, 1, { name: 'Jellyfin', url: 'http://jellyfin.lan' });
       database.prepare("UPDATE services SET icon = 'antigo' WHERE id = ?").run(service.id);
       expect(getService(database, service.id)?.icon).toBeNull();
+    } finally {
+      database.close();
+    }
+  });
+});
+
+describe('migração 010', () => {
+  it('remove os grupos e mantém serviços, ícones e histórico', () => {
+    const old = databaseAtVersion(9);
+    old
+      .prepare(
+        "INSERT INTO services (id, dashboard_id, position, name, url, group_name, icon) VALUES (4, 1, 0, 'Jellyfin', 'http://jellyfin.lan/', 'Mídia', 'media')"
+      )
+      .run();
+    old.prepare("INSERT INTO services (id, dashboard_id, position, name, url) VALUES (5, 1, 1, 'Grafana', 'http://grafana.lan/')").run();
+    old.prepare('INSERT INTO check_samples (service_id, checked_at, online) VALUES (4, 1000, 1)').run();
+    old.close();
+
+    const database = openDatabase(path);
+    try {
+      const columns = (database.prepare('PRAGMA table_info(services)').all() as { name: string }[]).map((column) => column.name);
+      expect(columns).not.toContain('group_name');
+      expect(listServices(database, 1).map(({ id, name, icon }) => ({ id, name, icon }))).toEqual([
+        { id: 4, name: 'Jellyfin', icon: 'media' },
+        { id: 5, name: 'Grafana', icon: null }
+      ]);
+      expect(listServices(database, 1)[0]).not.toHaveProperty('group');
+      expect(database.prepare('SELECT count(*) AS count FROM check_samples').get()).toEqual({ count: 1 });
     } finally {
       database.close();
     }

@@ -65,22 +65,19 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 - **Nome do serviço:** até 60 caracteres;
 - **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
-- **Grupo** (opcional): escolha um grupo que já existe no painel ou **＋ Novo grupo…** para digitar um nome (até 40 caracteres; "Sem grupo", "Todos os grupos" e "Novo grupo" são reservados para as opções fixas dos seletores). Um nome que difere de um grupo existente só em maiúsculas e minúsculas entra no grupo existente;
 - **Ícone** (opcional): escolha no catálogo embutido. Sem escolha, o cartão usa o ícone padrão.
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.
 
 Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
 
-### Grupos e ícones
+### Ícones
 
-O cartão mostra o ícone e, abaixo do nome, o grupo. Quando algum serviço tem grupo, o seletor **Todos os grupos** aparece acima da grade e mostra só os serviços do grupo escolhido (ou os **Sem grupo**). O filtro vale só para a grade: a faixa Saúde da rede continua contando todos os serviços do painel. Um grupo deixa de existir quando nenhum serviço o usa.
-
-O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
+O cartão mostra o ícone escolhido ao lado do nome. O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
 
 ## Painéis
 
-Cada painel tem os próprios serviços, grupos, layout e histórico, e uma rota própria que pode ser favoritada: `/painel/<id>`, por exemplo `/painel/2`. O endereço `/` abre o primeiro painel. O seletor com o nome do painel (**Homelab ▾**), na barra superior, lista todos os painéis; qualquer visitante pode trocar de painel.
+Cada painel tem os próprios serviços, layout e histórico, e uma rota própria que pode ser favoritada: `/painel/<id>`, por exemplo `/painel/2`. O endereço `/` abre o primeiro painel. O seletor com o nome do painel (**Homelab ▾**), na barra superior, lista todos os painéis; qualquer visitante pode trocar de painel.
 
 Com a sessão de admin aberta:
 
@@ -104,13 +101,13 @@ Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos 
 
 ## Configurações: tema, formato dos cartões e widgets
 
-Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets do painel atual:
+Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets. O tema vale para a aplicação toda; o formato dos cartões e os widgets são do painel atual:
 
-- **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
-- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome, grupo e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
+- **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso). Trocar o tema em qualquer painel muda todos os painéis, o login e as páginas de erro;
+- **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
 - **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
-O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).
+O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava as escolhas no SQLite, e **Cancelar**, **×** ou **Esc** descartam. O servidor já entrega cada página com o tema da aplicação (sem piscar no tema padrão), e outras abas abertas passam ao tema novo na próxima atualização do painel (até 10 s). Ao atualizar de uma versão com tema por painel, a aplicação fica com o tema do primeiro painel.
 
 Os temas só redefinem as cores dos tokens em `apps/web/src/lib/styles/theme.css`, com os valores das telas do design. Um teste (`theme.test.ts`) confere o contraste de cada tema: pelo menos 4,5:1 para texto e 3:1 para ícones, barras e foco.
 
@@ -228,7 +225,7 @@ As cores, a tipografia, os espaçamentos principais e os raios do tema ficam com
 
 ## Prévia do repositório
 
-A marca atual usa a variante **Estação**, com as cores do tema do painel. A pasta [`apps/web/static/icons`](apps/web/static/icons) reúne os ícones QG Terminal de Estação, Obsidiana, Maré e Âmbar, todos em 23, 32, 36, 72, 192 e 512 px.
+A marca atual usa a variante **Estação**, com as cores do tema da aplicação. A pasta [`apps/web/static/icons`](apps/web/static/icons) reúne os ícones QG Terminal de Estação, Obsidiana, Maré e Âmbar, todos em 23, 32, 36, 72, 192 e 512 px.
 
 A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png) está pronta para a prévia dos links do repositório. Para publicá-la, faça o upload nas configurações do repositório em **Settings → Social preview → Edit → Upload an image…**. [Documentação do GitHub sobre a prévia social](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview).
 
