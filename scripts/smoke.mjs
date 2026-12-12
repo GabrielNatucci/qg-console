@@ -61,8 +61,20 @@ function parseCards(page) {
     assert.match(link[2], /rel="noopener noreferrer"/, `${label}: rel do link`);
     const host = card.match(/<span class="card__host[^"]*">([\s\S]*?)<\/span>/);
     assert.ok(host, `${label}: host`);
+    // Todo cartão tem um ícone: o escolhido ou o padrão.
+    const icon = card.match(/class="card__icon[^"]*"[^>]*><svg[^>]*data-icon="([\w-]+)"/);
+    assert.ok(icon, `${label}: ícone`);
+    const group = card.match(/<p class="card__group[^"]*">([\s\S]*?)<\/p>/);
 
-    return { name: text(name[1]), status: status[1], statusText, url: link[1], host: text(host[1]) };
+    return {
+      name: text(name[1]),
+      status: status[1],
+      statusText,
+      url: link[1],
+      host: text(host[1]),
+      icon: icon[1],
+      group: group ? text(group[1]).replace(/^Grupo: /, '') : null
+    };
   });
 }
 
@@ -211,6 +223,40 @@ if (adminPassword) {
   const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
   assert.ok(afterEdit, 'cartão mostra o nome editado');
   assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
+  assert.equal(afterEdit.icon, 'default', 'serviço sem ícone usa o ícone padrão');
+  assert.equal(afterEdit.group, null, 'serviço sem grupo não mostra grupo');
+
+  // Grupos e ícones: persistem, aparecem no cartão e alimentam o filtro da grade.
+  const groupName = `Smoke grupo ${Date.now()}`;
+  const badIcon = await action('/?/updateService', cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
+  assert.equal(badIcon.result.status, 400, 'ícone fora do catálogo é recusado');
+  const grouped = await action('/?/updateService', cookie, {
+    id,
+    name: editedName,
+    url: 'https://smoke.invalid:8443/',
+    group: `  ${groupName.toUpperCase()}  `,
+    icon: 'media'
+  });
+  assert.equal(grouped.result.type, 'success', 'edição com grupo e ícone');
+  const groupedPage = await (await fetch(origin)).text();
+  const groupedCard = parseCards(groupedPage).find((item) => item.name === editedName);
+  assert.equal(groupedCard.icon, 'media', 'cartão mostra o ícone escolhido');
+  assert.equal(groupedCard.group, groupName.toUpperCase(), 'cartão mostra o grupo');
+  const filter = groupedPage.match(/<select[^>]*id="group-filter"[^>]*>([\s\S]*?)<\/select>/);
+  assert.ok(filter, 'filtro de grupos acima da grade');
+  assert.match(filter[1], /<option value=""[^>]*>Todos os grupos<\/option>/, 'filtro começa em Todos os grupos');
+  assert.ok(filter[1].includes(`>${groupName.toUpperCase()}</option>`), 'filtro oferece o grupo cadastrado');
+  // Mesmo nome com outra caixa reaproveita a grafia do grupo existente.
+  const sameGroup = await action('/?/addService', cookie, { name: `${serviceName} mesmo grupo`, url: 'http://smoke.invalid/', group: groupName.toLowerCase() });
+  assert.equal(sameGroup.result.type, 'success', 'cadastro no mesmo grupo');
+  const sameGroupFlat = JSON.parse(sameGroup.result.data);
+  const sameGroupId = String(sameGroupFlat[sameGroupFlat[0].saved]);
+  assert.equal(
+    parseCards(await (await fetch(origin)).text()).find((item) => item.name === `${serviceName} mesmo grupo`).group,
+    groupName.toUpperCase(),
+    'grupo com outra caixa usa a grafia existente'
+  );
+  await action('/?/deleteService', cookie, { id: sameGroupId });
 
   // Layout da grade: salvo por painel, exige login e persiste ao recarregar.
   const gridLayout = (page) => {

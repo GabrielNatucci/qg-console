@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { STATUS_HINTS, STATUS_LABELS, type ServiceView } from '$lib/service-view';
+  import ServiceIcon from './ServiceIcon.svelte';
 
   interface Props {
     service: ServiceView;
@@ -28,16 +29,17 @@
     const time = new Date(service.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return `${hint} Última verificação às ${time}.`;
   });
-  // Até existir o catálogo de ícones, o cartão mostra a inicial do nome.
-  const initial = $derived(([...service.name][0] ?? '?').toLocaleUpperCase('pt-BR'));
   const tint = $derived(tints[service.id % tints.length]);
 </script>
 
 <article class="card" aria-labelledby="service-{service.id}">
   <div class="card__header">
-    <span class="card__icon card__icon--{tint}" aria-hidden="true">{initial}</span>
+    <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
+      {#if service.group}
+        <p class="card__group"><span class="visually-hidden">Grupo:</span> {service.group}</p>
+      {/if}
     </div>
     <p class="status status--{service.status}" title={statusHint}>
       <span class="status__dot" aria-hidden="true"></span>
@@ -108,8 +110,12 @@
     border-radius: var(--qg-radius-icon);
     color: var(--qg-color-accent);
     font-size: var(--qg-text-icon);
-    font-weight: var(--qg-weight-bold);
     line-height: 1;
+  }
+
+  .card__icon :global(svg) {
+    width: 1em;
+    height: 1em;
   }
 
   .card__icon--lavender {
@@ -132,6 +138,13 @@
   .card__name {
     font-size: var(--qg-text-base);
     font-weight: var(--qg-weight-bold);
+    line-height: 1.3;
+  }
+
+  .card__group {
+    color: var(--qg-color-text-muted);
+    font-size: var(--qg-text-xs);
+    font-weight: var(--qg-weight-medium);
     line-height: 1.3;
   }
 

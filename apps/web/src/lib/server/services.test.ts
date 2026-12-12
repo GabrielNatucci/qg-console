@@ -37,7 +37,7 @@ afterEach(() => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = any;
 
-const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false };
+const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, group: null, icon: null };
 
 function addService(fields: Record<string, string>, admin = true) {
   const request = formRequest('/?/addService', fields);
@@ -162,6 +162,32 @@ describe('status ao vivo', () => {
     await runAction('updateService', { id: String(service.id), name: 'NAS', url: 'http://nas.lan', options: '1' });
     expect(getService(database, service.id)).toMatchObject({ monitoring: false, online: null, checkGeneration: 1 });
     expect(loadPage().services[0].status).toBe('disabled');
+  });
+});
+
+describe('grupos e ícones', () => {
+  it('cadastra e edita grupo e ícone pelo formulário', async () => {
+    expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' })).toEqual({
+      saved: 1
+    });
+    expect(loadPage().services[0]).toMatchObject({ group: 'Mídia', icon: 'media' });
+    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', group: '', icon: '' });
+    expect(loadPage().services[0]).toMatchObject({ group: null, icon: null });
+  });
+
+  it('editar sem os campos mantém grupo e ícone', async () => {
+    await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'Mídia', icon: 'media' });
+    await runAction('updateService', { id: '1', name: 'Jellyfin 2', url: 'http://jellyfin.lan' });
+    expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', group: 'Mídia', icon: 'media' });
+  });
+
+  it('recusa ícone fora do catálogo e grupo longo demais, devolvendo o que foi digitado', async () => {
+    const result = await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', group: 'g'.repeat(41), icon: 'x' });
+    expect(isActionFailure(result)).toBe(true);
+    const data = (result as { data: { values: { group: string }; errors: Record<string, string> } }).data;
+    expect(Object.keys(data.errors).sort()).toEqual(['group', 'icon']);
+    expect(data.values.group).toBe('g'.repeat(41));
+    expect(loadPage().services).toEqual([]);
   });
 });
 

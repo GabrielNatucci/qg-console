@@ -33,11 +33,15 @@ export function takeServiceDraft(): ServiceDraft | undefined {
   if (typeof name !== 'string' || typeof url !== 'string') return undefined;
   const monitoring = draft?.values?.monitoring;
   const ignoreTlsErrors = draft?.values?.ignoreTlsErrors;
+  const group = draft?.values?.group;
+  const icon = draft?.values?.icon;
   const values: ServiceFormValues = {
     name,
     url,
     monitoring: typeof monitoring === 'boolean' ? monitoring : true,
-    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false
+    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false,
+    group: typeof group === 'string' ? group : '',
+    icon: typeof icon === 'string' ? icon : ''
   };
   const service = draft?.service;
   if (service && typeof service.id === 'number' && typeof service.name === 'string') {

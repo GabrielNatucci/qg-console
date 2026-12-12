@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 export * from './auth.js';
 export * from './history.js';
+export * from './icons.js';
 export * from './layout.js';
 export * from './monitoring.js';
 export * from './services.js';
@@ -14,7 +15,8 @@ export const migrations = [
   '003_dashboards.sql',
   '004_monitoring.sql',
   '005_check_history.sql',
-  '006_dashboard_layout.sql'
+  '006_dashboard_layout.sql',
+  '007_service_groups_icons.sql'
 ];
 
 let database: DatabaseSync | undefined;

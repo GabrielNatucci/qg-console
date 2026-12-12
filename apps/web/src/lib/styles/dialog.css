@@ -342,3 +342,10 @@
     transition: none;
   }
 }
+
+/* Dois campos lado a lado, que viram um embaixo do outro em telas estreitas. */
+.qg-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--qg-space-4) 0.625rem;
+}

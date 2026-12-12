@@ -37,4 +37,20 @@ describe('ServiceDialog', () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>\s*Salvar serviço/);
     expect(html).toMatch(/<button[^>]*aria-label="Fechar"/);
   });
+
+  it('oferece os grupos do painel, um grupo novo e o catálogo de ícones', () => {
+    const html = render(ServiceDialog, {
+      props: { action: '?/addService', heading: 'Adicionar serviço', description: 'x', groups: ['Mídia', 'Rede'] }
+    }).body;
+    const select = html.match(/<label[^>]*for="([^"]+)"[^>]*>Grupo<\/label>/)?.[1];
+    expect(select).toBeDefined();
+    const options = [...html.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((match) => match[1].trim());
+    expect(options).toEqual(['Sem grupo', 'Mídia', 'Rede', '＋ Novo grupo…']);
+    expect(html).toMatch(/<input type="hidden" name="group" value=""/);
+    // Um rádio por ícone do catálogo, mais o padrão, já marcado.
+    const radios = [...html.matchAll(/<input[^>]*type="radio"[^>]*name="icon"[^>]*>/g)].map((match) => match[0]);
+    expect(radios.length).toBeGreaterThan(20);
+    expect(radios[0]).toMatch(/value=""/);
+    expect(html).toMatch(/aria-expanded="false"[^>]*aria-controls="[^"]+"/);
+  });
 });

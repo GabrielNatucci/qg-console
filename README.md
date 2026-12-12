@@ -65,10 +65,18 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 - **Nome do serviço:** até 60 caracteres;
 - **URL local:** endereço `http://` ou `https://`, por exemplo `http://192.168.1.50:8096`. URLs sem esquema, com outro esquema ou com usuário e senha são recusadas com uma mensagem no formulário.
+- **Grupo** (opcional): escolha um grupo que já existe no painel ou **＋ Novo grupo…** para digitar um nome (até 40 caracteres; "Sem grupo", "Todos os grupos" e "Novo grupo" são reservados para as opções fixas dos seletores). Um nome que difere de um grupo existente só em maiúsculas e minúsculas entra no grupo existente;
+- **Ícone** (opcional): escolha no catálogo embutido. Sem escolha, o cartão usa o ícone padrão.
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.
 
 Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
+
+### Grupos e ícones
+
+O cartão mostra o ícone e, abaixo do nome, o grupo. Quando algum serviço tem grupo, o seletor **Todos os grupos** aparece acima da grade e mostra só os serviços do grupo escolhido (ou os **Sem grupo**). O filtro vale só para a grade: a faixa Saúde da rede continua contando todos os serviços do painel. Um grupo deixa de existir quando nenhum serviço o usa.
+
+O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.
 
 ## Layout da grade
 

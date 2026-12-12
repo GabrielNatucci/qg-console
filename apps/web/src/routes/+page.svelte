@@ -9,7 +9,7 @@
   import { onMount } from 'svelte';
   import type { Availability } from '$lib/availability';
   import type { DashboardLayout } from '$lib/layout-view';
-  import type { EditedService, ServiceView } from '$lib/service-view';
+  import { serviceGroups, type EditedService, type ServiceView } from '$lib/service-view';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -38,6 +38,31 @@
 
   const dashboardName = $derived(data.dashboard.name);
 
+  const groups = $derived(serviceGroups(services));
+  const hasUngrouped = $derived(services.some((service) => service.group === null));
+
+  // Filtro da grade: vazio mostra todos; NO_GROUP mostra os serviços sem grupo.
+  // Começa com espaço, que nenhum grupo salvo tem, para não se confundir com um grupo.
+  const NO_GROUP = ' none';
+  let groupFilter = $state('');
+  // Um grupo que deixou de existir (último serviço editado ou removido) volta a mostrar todos.
+  const activeFilter = $derived(
+    groupFilter === '' ||
+      (groupFilter === NO_GROUP ? hasUngrouped && groups.length > 0 : groups.includes(groupFilter))
+      ? groupFilter
+      : ''
+  );
+  // Esquece o filtro que deixou de valer: se o grupo voltar a existir, a grade
+  // continua mostrando todos até o admin escolher de novo.
+  $effect(() => {
+    if (activeFilter !== groupFilter) groupFilter = '';
+  });
+  const visibleServices = $derived(
+    activeFilter === ''
+      ? services
+      : services.filter((service) => (activeFilter === NO_GROUP ? service.group === null : service.group === activeFilter))
+  );
+
   function openLayoutDialog() {
     layoutDialog?.open(layout);
   }
@@ -48,7 +73,14 @@
 
   function openEditDialog(service: ServiceView) {
     editDialog?.open(
-      { name: service.name, url: service.url, monitoring: service.monitoring, ignoreTlsErrors: service.ignoreTlsErrors },
+      {
+        name: service.name,
+        url: service.url,
+        monitoring: service.monitoring,
+        ignoreTlsErrors: service.ignoreTlsErrors,
+        group: service.group ?? '',
+        icon: service.icon ?? ''
+      },
       { service: { id: service.id, name: service.name } }
     );
   }
@@ -130,6 +162,25 @@
 
   <section aria-labelledby="services-heading">
     <h2 id="services-heading" class="visually-hidden">Serviços</h2>
+    {#if groups.length > 0}
+      <div class="filter">
+        <label class="visually-hidden" for="group-filter">Filtrar serviços por grupo</label>
+        <select id="group-filter" class="filter__select" bind:value={() => activeFilter, (value) => (groupFilter = value)}>
+          <option value="">Todos os grupos</option>
+          {#each groups as group (group)}
+            <option value={group}>{group}</option>
+          {/each}
+          {#if hasUngrouped}
+            <option value={NO_GROUP}>Sem grupo</option>
+          {/if}
+        </select>
+        {#if activeFilter !== ''}
+          <p class="filter__count" role="status">
+            {visibleServices.length} de {services.length} serviços
+          </p>
+        {/if}
+      </div>
+    {/if}
     {#if services.length > 0}
       <ul
         class="services"
@@ -139,7 +190,7 @@
         data-columns={layout.columns}
         data-density={layout.density}
       >
-        {#each services as service (service.id)}
+        {#each visibleServices as service (service.id)}
           <li><ServiceCard {service} onedit={data.admin ? openEditDialog : undefined} /></li>
         {/each}
       </ul>
@@ -169,6 +220,7 @@
     description="Crie um atalho para um serviço da sua rede local."
     fallbackFocus={addButton}
     keepDraft
+    {groups}
   />
   <ServiceDialog
     bind:this={editDialog}
@@ -178,6 +230,7 @@
     fallbackFocus={addButton}
     onremove={confirmRemove}
     keepDraft
+    {groups}
   />
   <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} />
   <EditDashboardDialog
@@ -244,6 +297,41 @@
     --qg-card-icon-size: 1.875rem;
     --qg-text-icon: 1.125rem;
     --qg-card-min-width: 15rem;
+  }
+
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--qg-space-2) var(--qg-space-4);
+    margin-bottom: 0.625rem;
+  }
+
+  .filter__select {
+    min-height: 2.625rem;
+    max-width: 100%;
+    padding: 0 2.25rem 0 0.8125rem;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6Z' fill='%234d6178'/%3E%3C/svg%3E")
+      no-repeat right 0.8125rem center;
+    color: var(--qg-color-text);
+    font: inherit;
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-bold);
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .filter__select:hover {
+    border-color: var(--qg-color-accent);
+  }
+
+  .filter__count {
+    color: var(--qg-color-text-muted);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-medium);
   }
 
   .services > li {
