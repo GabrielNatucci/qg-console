@@ -2,7 +2,7 @@
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     CARD_SHAPE_LABELS,
     CARD_SHAPES,
@@ -55,12 +55,15 @@
   // A página está mostrando a prévia deste modal.
   let previewing = false;
 
-  // Tema trocado em outra aba com o modal aberto: sem escolha do admin, o modal
-  // (e a prévia, se houver) passa ao tema novo em vez de voltar ao antigo.
+  // Tema marcado no modal: o escolhido pelo admin ou, sem escolha, o atual da
+  // aplicação (que pode mudar em outra aba com o modal aberto).
+  const shownTheme = $derived(themeChanged || !appTheme ? values.theme : appTheme);
+
+  // Tema trocado em outra aba com o modal aberto e sem escolha do admin: a prévia,
+  // se houver, passa ao tema novo em vez de voltar ao antigo.
   $effect(() => {
-    if (!isOpen || themeChanged || !appTheme || values.theme === appTheme) return;
-    values.theme = appTheme;
-    if (previewing) preview();
+    void shownTheme;
+    if (isOpen && !themeChanged) untrack(() => previewing && preview());
   });
   const timeZones = $derived(timeZoneOptions(values.timeZone));
   let errors: AppearanceFormErrors = $state({});
@@ -99,7 +102,7 @@
 
   function current(): DashboardSettings {
     return {
-      appearance: { theme: values.theme, cardShape: values.cardShape },
+      appearance: { theme: shownTheme, cardShape: values.cardShape },
       widgets: { content: values.widgets, timeZone: values.timeZone, weatherCity: values.weatherCity.trim() }
     };
   }
@@ -109,7 +112,8 @@
     onpreview(current());
   }
 
-  function chooseTheme() {
+  function chooseTheme(theme: Theme) {
+    values.theme = theme;
     themeChanged = true;
     preview();
   }
@@ -227,8 +231,8 @@
                 type="radio"
                 name="theme"
                 value={option.value}
-                bind:group={values.theme}
-                onchange={chooseTheme}
+                checked={option.value === shownTheme}
+                onchange={() => chooseTheme(option.value)}
               />
               <span
                 class="choice__swatch"
