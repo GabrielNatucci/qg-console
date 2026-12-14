@@ -80,7 +80,6 @@ function parseCards(page) {
     // Todo cartão tem um ícone: o escolhido ou o padrão.
     const icon = card.match(/class="card__icon[^"]*"[^>]*><svg[^>]*data-icon="([\w-]+)"/);
     assert.ok(icon, `${label}: ícone`);
-    const group = card.match(/<p class="card__group[^"]*">([\s\S]*?)<\/p>/);
 
     return {
       name: text(name[1]),
@@ -89,7 +88,8 @@ function parseCards(page) {
       url: link[1],
       host: text(host[1]),
       icon: icon[1],
-      group: group ? text(group[1]).replace(/^Grupo: /, '') : null
+      // Os grupos foram removidos (#40): nenhum cartão mostra a linha do grupo.
+      hasGroup: /card__group/.test(card)
     };
   });
 }
@@ -249,39 +249,26 @@ if (adminPassword) {
   assert.ok(afterEdit, 'cartão mostra o nome editado');
   assert.equal(afterEdit.url, 'https://smoke.invalid:8443/', 'cartão abre a URL editada');
   assert.equal(afterEdit.icon, 'default', 'serviço sem ícone usa o ícone padrão');
-  assert.equal(afterEdit.group, null, 'serviço sem grupo não mostra grupo');
+  assert.equal(afterEdit.hasGroup, false, 'cartão não mostra grupo');
 
-  // Grupos e ícones: persistem, aparecem no cartão e alimentam o filtro da grade.
-  const groupName = `Smoke grupo ${Date.now()}`;
+  // Ícones: persistem e aparecem no cartão. Os grupos foram removidos: um campo
+  // `group` enviado por um formulário antigo é ignorado, e a grade não tem filtro.
   const badIcon = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
   assert.equal(badIcon.result.status, 400, 'ícone fora do catálogo é recusado');
-  const grouped = await action(`${home}?/updateService`, cookie, {
+  const withIcon = await action(`${home}?/updateService`, cookie, {
     id,
     name: editedName,
     url: 'https://smoke.invalid:8443/',
-    group: `  ${groupName.toUpperCase()}  `,
+    group: 'Smoke grupo',
     icon: 'media'
   });
-  assert.equal(grouped.result.type, 'success', 'edição com grupo e ícone');
-  const groupedPage = await (await fetch(origin)).text();
-  const groupedCard = parseCards(groupedPage).find((item) => item.name === editedName);
-  assert.equal(groupedCard.icon, 'media', 'cartão mostra o ícone escolhido');
-  assert.equal(groupedCard.group, groupName.toUpperCase(), 'cartão mostra o grupo');
-  const filter = groupedPage.match(/<select[^>]*id="group-filter"[^>]*>([\s\S]*?)<\/select>/);
-  assert.ok(filter, 'filtro de grupos acima da grade');
-  assert.match(filter[1], /<option value=""[^>]*>Todos os grupos<\/option>/, 'filtro começa em Todos os grupos');
-  assert.ok(filter[1].includes(`>${groupName.toUpperCase()}</option>`), 'filtro oferece o grupo cadastrado');
-  // Mesmo nome com outra caixa reaproveita a grafia do grupo existente.
-  const sameGroup = await action(`${home}?/addService`, cookie, { name: `${serviceName} mesmo grupo`, url: 'http://smoke.invalid/', group: groupName.toLowerCase() });
-  assert.equal(sameGroup.result.type, 'success', 'cadastro no mesmo grupo');
-  const sameGroupFlat = JSON.parse(sameGroup.result.data);
-  const sameGroupId = String(sameGroupFlat[sameGroupFlat[0].saved]);
-  assert.equal(
-    parseCards(await (await fetch(origin)).text()).find((item) => item.name === `${serviceName} mesmo grupo`).group,
-    groupName.toUpperCase(),
-    'grupo com outra caixa usa a grafia existente'
-  );
-  await action(`${home}?/deleteService`, cookie, { id: sameGroupId });
+  assert.equal(withIcon.result.type, 'success', 'edição com ícone (grupo ignorado)');
+  const iconPage = await (await fetch(origin)).text();
+  const iconCard = parseCards(iconPage).find((item) => item.name === editedName);
+  assert.equal(iconCard.icon, 'media', 'cartão mostra o ícone escolhido');
+  assert.equal(iconCard.hasGroup, false, 'grupo enviado não aparece no cartão');
+  assert.doesNotMatch(iconPage, /id="group-filter"|Todos os grupos/, 'grade sem filtro de grupos');
+  assert.doesNotMatch(adminPage, /Novo grupo|name="group"/, 'modal de serviço sem campo Grupo');
 
   // Layout da grade: salvo por painel, exige login e persiste ao recarregar.
   const gridLayout = (page) => {

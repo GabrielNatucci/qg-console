@@ -31,7 +31,6 @@ export function toServiceView(service: Service, now: number, staleAfter: number)
     checkedAt: service.checkedAt,
     monitoring: service.monitoring,
     ignoreTlsErrors: service.ignoreTlsErrors,
-    group: service.group,
     icon: service.icon
   };
 }
@@ -54,8 +53,8 @@ export function formId(data: FormData) {
  * Lê os campos do formulário de serviço. As opções são checkboxes, que não vão
  * no envio quando desmarcadas: o campo oculto `options` indica que o formulário
  * as tinha, e aí ausente vale `false`. Sem ele, as opções ficam de fora (padrão
- * no cadastro, valor atual na edição). Grupo e ícone ausentes também ficam de
- * fora; vazios valem sem grupo e ícone padrão.
+ * no cadastro, valor atual na edição). O ícone ausente também fica de
+ * fora; vazio vale o ícone padrão.
  */
 export function serviceFormValues(data: FormData) {
   const values: {
@@ -63,7 +62,6 @@ export function serviceFormValues(data: FormData) {
     url: string;
     monitoring?: boolean;
     ignoreTlsErrors?: boolean;
-    group?: string;
     icon?: string;
   } = {
     name: formText(data, 'name'),
@@ -73,7 +71,6 @@ export function serviceFormValues(data: FormData) {
     values.monitoring = data.get('monitoring') === 'on';
     values.ignoreTlsErrors = data.get('ignoreTlsErrors') === 'on';
   }
-  if (data.has('group')) values.group = formText(data, 'group');
   if (data.has('icon')) values.icon = formText(data, 'icon');
   return values;
 }
