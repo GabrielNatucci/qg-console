@@ -29,20 +29,41 @@ assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
 assert.doesNotMatch(html, /Bem-vindo ao QG Console!/, 'página de boas-vindas removida');
 
-const smallFavicon = /<link rel="icon"[^>]* sizes="32x32" href="([^"]*\/icons\/qg-terminal-estacao-32\.png)"/;
-const largeFavicon = /<link rel="icon"[^>]* sizes="192x192" href="([^"]*\/icons\/qg-terminal-estacao-192\.png)"/;
-const brandIcon = /<img class="brand__mark[^"]*" src="([^"]*\/icons\/qg-terminal-estacao-36\.png)"[^>]* srcset="[^"]*\/icons\/qg-terminal-estacao-36\.png 1x, ([^"]*\/icons\/qg-terminal-estacao-72\.png) 2x"/;
+/**
+ * Confere que os favicons (32 e 192 px) e, se `mark`, a marca da barra (36 e
+ * 72 px) usam a variante QG Terminal do tema. Devolve os caminhos dos ícones.
+ */
+function assertBrand(page, theme, label, { mark = true } = {}) {
+  const small = page.match(/<link rel="icon"[^>]* sizes="32x32" href="([^"]*\/icons\/qg-terminal-(\w+)-32\.png)"/);
+  const large = page.match(/<link rel="icon"[^>]* sizes="192x192" href="([^"]*\/icons\/qg-terminal-(\w+)-192\.png)"/);
+  assert.ok(small && large, `${label}: favicons de 32 e 192 px`);
+  assert.equal(page.match(/<link rel="icon"/g).length, 2, `${label}: só os dois favicons do tema`);
+  assert.deepEqual([small[2], large[2]], [theme, theme], `${label}: favicons do tema ${theme}`);
+  const paths = [small[1], large[1]];
+  if (mark) {
+    const icon = page.match(
+      /<img class="brand__mark[^"]*" src="([^"]*\/icons\/qg-terminal-(\w+)-36\.png)"[^>]* srcset="[^"]*\/icons\/qg-terminal-(\w+)-36\.png 1x, ([^"]*\/icons\/qg-terminal-(\w+)-72\.png) 2x"/
+    );
+    assert.ok(icon, `${label}: marca QG Terminal`);
+    assert.deepEqual([icon[2], icon[3], icon[5]], [theme, theme, theme], `${label}: marca do tema ${theme}`);
+    paths.push(icon[1], icon[4]);
+  }
+  return paths;
+}
 
-for (const pattern of [smallFavicon, largeFavicon, brandIcon]) {
-  const match = html.match(pattern);
-  assert.ok(match, 'painel usa a marca e os favicons Estação');
-  for (const path of match.slice(1)) {
-    const icon = await fetch(new URL(path, response.url));
+/** Confere que os ícones existem e são servidos como PNG. */
+async function assertIconsServed(paths, base) {
+  for (const path of paths) {
+    const icon = await fetch(new URL(path, base));
     assert.equal(icon.status, 200, `GET ${path} deve responder 200`);
     assert.equal(icon.headers.get('content-type'), 'image/png', `${path} servido como PNG`);
     await icon.arrayBuffer();
   }
 }
+
+const themeOf = (page) => page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
+await assertIconsServed(assertBrand(html, themeOf(html), 'painel'), response.url);
+assertBrand(missingHtml, themeOf(missingHtml), 'página 404', { mark: false });
 
 const text = (fragment) =>
   fragment
@@ -153,9 +174,7 @@ const loginPage = await fetch(new URL('/login', origin));
 assert.equal(loginPage.status, 200, 'GET /login deve responder 200');
 const loginHtml = await loginPage.text();
 assert.match(loginHtml, /type="password"/, 'formulário de login');
-assert.match(loginHtml, smallFavicon, 'aba do login usa o favicon Estação de 32 px');
-assert.match(loginHtml, largeFavicon, 'aba do login usa o favicon Estação de 192 px');
-assert.match(loginHtml, brandIcon, 'login mostra o ícone Estação');
+assertBrand(loginHtml, themeOf(loginHtml), 'login');
 
 function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {}) {
   return fetch(new URL(path, origin), {
@@ -423,7 +442,6 @@ if (adminPassword) {
   assert.ok(homePage.includes(`>${dashboardName}</span>`), 'seletor lista o painel novo');
   // Tema da aplicação (o mesmo em todos os painéis e no login) e formato dos
   // cartões (por painel), aplicados no HTML.
-  const themeOf = (page) => page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
   const cardShapeOf = (page) => page.match(/<ul[^>]*class="services[^"]*"[^>]*data-card-shape="(\w+)"/)?.[1];
   const appTheme = themeOf(homePage);
   assert.equal(themeOf(otherPage), appTheme, 'painel novo usa o tema da aplicação');
@@ -442,12 +460,18 @@ if (adminPassword) {
       assert.equal(savedAppearance.result.type, 'success', `salvar tema ${theme}`);
       const themedPage = await (await fetch(new URL(otherPath, origin))).text();
       assert.equal(themeOf(themedPage), theme, `tema ${theme} persiste ao recarregar`);
+      await assertIconsServed(assertBrand(themedPage, theme, `painel no tema ${theme}`), new URL(otherPath, origin));
       assert.equal(cardShapeOf(themedPage), cardShape, `cartões ${cardShape} persistem ao recarregar`);
       const homeThemed = await (await fetch(new URL(home, origin))).text();
       assert.equal(themeOf(homeThemed), theme, `tema ${theme} vale também para o primeiro painel`);
       assert.equal(cardShapeOf(homeThemed), homeShape, 'o formato dos cartões de um painel não muda o outro');
-      assert.equal(themeOf(await (await fetch(new URL('/login', origin))).text()), theme, `login usa o tema ${theme}`);
-      assert.equal(themeOf(await (await fetch(new URL('/painel/999999', origin))).text()), theme, `página de erro usa o tema ${theme}`);
+      assertBrand(homeThemed, theme, `primeiro painel no tema ${theme}`);
+      const loginThemed = await (await fetch(new URL('/login', origin))).text();
+      assert.equal(themeOf(loginThemed), theme, `login usa o tema ${theme}`);
+      assertBrand(loginThemed, theme, `login no tema ${theme}`);
+      const missingThemed = await (await fetch(new URL('/painel/999999', origin))).text();
+      assert.equal(themeOf(missingThemed), theme, `página de erro usa o tema ${theme}`);
+      assertBrand(missingThemed, theme, `página de erro no tema ${theme}`, { mark: false });
     }
     // Modal aberto antes de outra aba trocar o tema: sem mexer no tema, salvar
     // só o formato mantém o tema atual.
