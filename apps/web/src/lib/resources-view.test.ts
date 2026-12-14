@@ -1,6 +1,6 @@
 import { RESOURCES_STALE_MS } from '@qg/core/resources';
 import { describe, expect, it } from 'vitest';
-import { formatGibibytes, formatPercent, toResourcesView } from './resources-view';
+import { ageResourcesView, formatGibibytes, formatPercent, toResourcesView } from './resources-view';
 
 const GiB = 1024 ** 3;
 const reading = {
@@ -20,6 +20,7 @@ describe('toResourcesView', () => {
   it('mostra CPU e a RAM em uso como porcentagem do total', () => {
     expect(toResourcesView(reading, 12_000)).toEqual({
       state: 'ok',
+      ageMs: 2_000,
       cpu: { state: 'ok', percent: 34.4 },
       memory: { state: 'ok', percent: 37.5 },
       memoryBytes: { used: 6 * GiB, total: 16 * GiB }
@@ -35,10 +36,20 @@ describe('toResourcesView', () => {
     const lxcfs = { ...reading, cpuPercent: null, memory: null, memoryIssue: 'lxcfs' } as const;
     expect(toResourcesView(lxcfs, 10_000)).toEqual({
       state: 'ok',
+      ageMs: 0,
       cpu: { state: 'measuring' },
       memory: { state: 'issue', issue: 'lxcfs' },
       memoryBytes: null
     });
+  });
+});
+
+describe('ageResourcesView', () => {
+  it('a leitura envelhece no navegador mesmo sem novas respostas do servidor', () => {
+    const view = toResourcesView(reading, 15_000);
+    expect(ageResourcesView(view, 100_000, 100_000 + RESOURCES_STALE_MS - 5_000)).toBe(view);
+    expect(ageResourcesView(view, 100_000, 100_000 + RESOURCES_STALE_MS - 4_999)).toEqual({ state: 'stale' });
+    expect(ageResourcesView({ state: 'missing' }, 0, 10 ** 9)).toEqual({ state: 'missing' });
   });
 });
 

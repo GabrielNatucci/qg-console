@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative as relativePath } from 'node:path';
 import { getDatabase, getServerResources } from '@qg/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResourceSampler } from './resources.js';
@@ -67,6 +67,17 @@ describe('ResourceSampler', () => {
     );
     const result = await new ResourceSampler({ root, mountinfoPath }).sample(1);
     expect(result).toMatchObject({ cpuIssue: null, memory: null, memoryIssue: 'lxcfs' });
+  });
+
+  it('reconhece o lxcfs também com a pasta dada por caminho relativo ou por link', async () => {
+    writeFileSync(join(root, 'stat'), stat(1, 1));
+    writeFileSync(join(root, 'meminfo'), MEMINFO);
+    writeFileSync(mountinfoPath, `1 0 0:1 / / rw - overlay overlay rw\n2 1 0:46 /proc/meminfo ${root}/meminfo ro - fuse.lxcfs lxcfs rw\n`);
+    const relative = relativePath(process.cwd(), root);
+    expect(await new ResourceSampler({ root: relative, mountinfoPath }).sample(1)).toMatchObject({ memoryIssue: 'lxcfs' });
+    const link = join(directory, 'link');
+    symlinkSync(root, link);
+    expect(await new ResourceSampler({ root: link, mountinfoPath }).sample(1)).toMatchObject({ memoryIssue: 'lxcfs' });
   });
 
   it('conteúdo que não dá para entender fica como ilegível', async () => {

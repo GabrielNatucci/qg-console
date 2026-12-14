@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { formatClock, formatDegrees, type WeatherKind, type WeatherResult } from '$lib/weather-view';
   import {
+    ageResourcesView,
     formatGibibytes,
     formatPercent,
     RESOURCE_ISSUE_TEXT,
@@ -19,9 +20,17 @@
     savedCity: string;
     /** CPU e RAM do host, atualizados pelo polling do painel. */
     resources: ResourcesView;
+    /** Quando `resources` chegou do servidor (`Date.now()`), para envelhecer a leitura. */
+    resourcesReceivedAt?: number;
   }
 
-  let { dashboardId, timeZone, city, savedCity, resources }: Props = $props();
+  let { dashboardId, timeZone, city, savedCity, resources: received, resourcesReceivedAt }: Props = $props();
+
+  let now = $state(Date.now());
+  const clock = $derived(formatClock(now, timeZone));
+
+  // Sem respostas novas (servidor fora do ar), a leitura vira antiga sozinha.
+  const resources = $derived(ageResourcesView(received, resourcesReceivedAt ?? now, now));
 
   const metrics = $derived(
     resources.state === 'ok'
@@ -42,9 +51,6 @@
   const REFRESH_MS = 10 * 60_000;
   /** Depois de uma falha, tenta de novo antes. */
   const RETRY_MS = 2 * 60_000;
-
-  let now = $state(Date.now());
-  const clock = $derived(formatClock(now, timeZone));
 
   let weather: WeatherResult | undefined = $state();
   let loading = $state(true);

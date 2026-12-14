@@ -17,6 +17,8 @@ export type ResourcesView =
   | { state: 'missing' }
   | {
       state: 'ok';
+      /** Idade da leitura quando o servidor respondeu, em ms. */
+      ageMs: number;
       cpu: ResourceMetric;
       memory: ResourceMetric;
       /** Memória em uso e total, em bytes, quando a RAM foi lida. */
@@ -31,6 +33,7 @@ export function toResourcesView(resources: ServerResources | undefined, now: num
   const memory = resources.memory;
   return {
     state: 'ok',
+    ageMs: Math.max(0, now - resources.sampledAt),
     cpu: resources.cpuIssue
       ? { state: 'issue', issue: resources.cpuIssue }
       : resources.cpuPercent === null
@@ -42,6 +45,16 @@ export function toResourcesView(resources: ServerResources | undefined, now: num
         : { state: 'ok', percent: (memory.usedBytes / memory.totalBytes) * 100 },
     memoryBytes: memory && !resources.memoryIssue ? { used: memory.usedBytes, total: memory.totalBytes } : null
   };
+}
+
+/**
+ * A leitura vista no navegador: a mesma do servidor, mas antiga se o tempo
+ * desde a resposta (`receivedAt`) somado à idade passar do limite. Assim a aba
+ * não segura números velhos quando o polling para de receber respostas.
+ */
+export function ageResourcesView(view: ResourcesView, receivedAt: number, now: number): ResourcesView {
+  if (view.state !== 'ok') return view;
+  return view.ageMs + Math.max(0, now - receivedAt) > RESOURCES_STALE_MS ? { state: 'stale' } : view;
 }
 
 /** Porcentagem inteira, entre 0 e 100: `34%`. */

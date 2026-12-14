@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import {
   cpuPercentBetween,
   filesystemTypeAt,
@@ -38,11 +38,13 @@ export class ResourceSampler {
 
   async sample(now = Date.now()): Promise<ServerResources> {
     const mountinfo = await readFile(this.#mountinfoPath, 'utf8').catch(() => '');
+    // O mountinfo traz caminhos absolutos, sem links: compara com o caminho real da pasta.
+    const root = await realpath(this.#root).catch(() => resolve(this.#root));
     const [stat, meminfo] = await Promise.all([
-      this.#read('stat', parseProcStat, mountinfo, false),
+      this.#read(root, 'stat', parseProcStat, mountinfo, false),
       // Num LXC com lxcfs, o meminfo lido por um container traz a memória do
       // container, não a do host: melhor avisar do que mostrar um número errado.
-      this.#read('meminfo', parseMeminfo, mountinfo, true)
+      this.#read(root, 'meminfo', parseMeminfo, mountinfo, true)
     ]);
 
     let cpuPercent: number | null = null;
@@ -64,12 +66,13 @@ export class ResourceSampler {
   }
 
   async #read<T>(
+    root: string,
     name: string,
     parse: (text: string) => T | undefined,
     mountinfo: string,
     refuseLxcfs: boolean
   ): Promise<Read<T>> {
-    const path = join(this.#root, name);
+    const path = join(root, name);
     let text: string;
     try {
       text = await readFile(path, 'utf8');

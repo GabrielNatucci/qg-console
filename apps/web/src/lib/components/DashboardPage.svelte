@@ -42,8 +42,12 @@
   // página sempre que eles mudam (por exemplo, depois de salvar um serviço).
   let services: ServiceView[] = $derived(data.services);
   let availability: Availability = $derived(data.availability);
-  // CPU e RAM do host, para o widget Recursos do servidor.
-  let resources: ResourcesView = $derived(data.resources);
+  // CPU e RAM do host, para o widget Recursos do servidor, com a hora em que
+  // chegaram do servidor (o widget envelhece a leitura se o polling falhar).
+  let resources: { view: ResourcesView; receivedAt: number } = $derived({
+    view: data.resources,
+    receivedAt: Date.now()
+  });
   // Lista do seletor, também atualizada pelo polling (painéis criados ou removidos em outra aba).
   let dashboards: DashboardSummary[] = $derived(data.dashboards);
   // O painel (nome e layout), também atualizado pelo polling: uma mudança feita em
@@ -163,7 +167,7 @@
           availability = body.availability;
           dashboards = body.dashboards;
           dashboard = body.dashboard;
-          resources = body.resources;
+          resources = { view: body.resources, receivedAt: Date.now() };
         }
       } catch {
         // Sem conexão com o painel: tenta de novo no próximo ciclo.
@@ -223,7 +227,8 @@
       timeZone={widgets.timeZone}
       city={widgets.weatherCity}
       savedCity={storedSettings.widgets.weatherCity}
-      {resources}
+      resources={resources.view}
+      resourcesReceivedAt={resources.receivedAt}
     />
   {:else if services.length > 0}
     <NetworkHealth {services} {availability} />

@@ -39,6 +39,7 @@ describe('ClockWeather', () => {
   it('mostra CPU e RAM do host com barra e porcentagem em texto', () => {
     const html = renderResources({
       state: 'ok',
+      ageMs: 0,
       cpu: { state: 'ok', percent: 34.2 },
       memory: { state: 'ok', percent: 62.5 },
       memoryBytes: { used: 10 * GiB, total: 16 * GiB }
@@ -55,6 +56,7 @@ describe('ClockWeather', () => {
 
     const lxcfs = renderResources({
       state: 'ok',
+      ageMs: 0,
       cpu: { state: 'measuring' },
       memory: { state: 'issue', issue: 'lxcfs' },
       memoryBytes: null
@@ -65,5 +67,21 @@ describe('ClockWeather', () => {
 
     expect(text(renderResources({ state: 'stale' }))).toContain('Sem leitura recente de CPU e RAM');
     expect(text(renderResources(waiting))).toContain('Aguardando a primeira leitura de CPU e RAM.');
+  });
+
+  it('a leitura recebida há mais de 30 s aparece como antiga', () => {
+    vi.useFakeTimers({ now: 100_000 });
+    const html = render(ClockWeather, {
+      props: {
+        dashboardId: 1,
+        timeZone: 'UTC',
+        city: 'São Paulo',
+        savedCity: 'São Paulo',
+        resources: { state: 'ok', ageMs: 5_000, cpu: { state: 'ok', percent: 14 }, memory: { state: 'measuring' }, memoryBytes: null },
+        resourcesReceivedAt: 70_000
+      }
+    }).body;
+    expect(html).toContain('data-resources="stale"');
+    expect(text(html)).not.toContain('14%');
   });
 });
