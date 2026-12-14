@@ -37,6 +37,7 @@ function assertBrand(page, theme, label, { mark = true } = {}) {
   const small = page.match(/<link rel="icon"[^>]* sizes="32x32" href="([^"]*\/icons\/qg-terminal-(\w+)-32\.png)"/);
   const large = page.match(/<link rel="icon"[^>]* sizes="192x192" href="([^"]*\/icons\/qg-terminal-(\w+)-192\.png)"/);
   assert.ok(small && large, `${label}: favicons de 32 e 192 px`);
+  assert.equal(page.match(/<link rel="icon"/g).length, 2, `${label}: só os dois favicons do tema`);
   assert.deepEqual([small[2], large[2]], [theme, theme], `${label}: favicons do tema ${theme}`);
   const paths = [small[1], large[1]];
   if (mark) {
