@@ -7,7 +7,8 @@
     ".": "./dist/index.js",
     "./icons": "./dist/icons.js",
     "./appearance": "./dist/appearance.js",
-    "./widgets": "./dist/widgets.js"
+    "./widgets": "./dist/widgets.js",
+    "./resources": "./dist/resources.js"
   },
   "scripts": {
     "build": "tsc",

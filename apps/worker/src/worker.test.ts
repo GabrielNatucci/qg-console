@@ -29,7 +29,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-const quiet = { log: false, check: async () => ({ online: true, latencyMs: 3 }) };
+const quiet = { log: false, resources: false as const, check: async () => ({ online: true, latencyMs: 3 }) };
 
 describe('startWorker', () => {
   it('abre o banco em DATABASE_PATH com as migrações e registra a configuração', async () => {
@@ -64,7 +64,7 @@ describe('startWorker', () => {
     try {
       const database = getDatabase();
       const service = createService(database, 1, { name: 'Local', url: `http://127.0.0.1:${port}/` });
-      const worker = startWorker({ log: false });
+      const worker = startWorker({ log: false, resources: false });
       await vi.waitFor(() => expect(getService(database, service.id)).toMatchObject({ online: true }), {
         timeout: 5_000
       });

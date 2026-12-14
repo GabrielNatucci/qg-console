@@ -135,6 +135,28 @@ function assertHealthMatchesCards(page, label) {
   );
 }
 
+// Recursos do servidor: o worker lê CPU e RAM do /proc do host montado pelo
+// compose.yaml. Espera a segunda leitura, que traz a CPU.
+{
+  const apiPath = `/api/services?dashboard=${home.split('/').pop()}`;
+  let resources;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    resources = (await (await fetch(new URL(apiPath, origin))).json()).resources;
+    if (resources?.state === 'ok' && resources.cpu.state === 'ok') break;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  assert.equal(resources?.state, 'ok', `worker grava CPU e RAM do host (${JSON.stringify(resources)})`);
+  assert.equal(resources.cpu.state, 'ok', 'CPU do host medida');
+  assert.ok(resources.cpu.percent >= 0 && resources.cpu.percent <= 100, 'CPU entre 0 e 100%');
+  // Num LXC com lxcfs, a RAM do host não é legível de dentro do container e aparece como indisponível.
+  if (resources.memory.state === 'issue') {
+    assert.equal(resources.memory.issue, 'lxcfs', 'RAM só fica de fora por causa do lxcfs');
+  } else {
+    assert.equal(resources.memory.state, 'ok', 'RAM do host lida');
+    assert.ok(resources.memoryBytes.used > 0 && resources.memoryBytes.used <= resources.memoryBytes.total, 'RAM em uso coerente');
+  }
+}
+
 const cards = parseCards(html);
 assertHealthMatchesCards(html, 'página inicial');
 if (cards.length === 0) {
@@ -477,6 +499,7 @@ if (adminPassword) {
   assert.equal(widgetsOf(clockPage), 'clock-weather', 'Relógio e clima persiste ao recarregar');
   assert.match(clockPage, /Hora local[\s\S]*<time[^>]*>\d{2}:\d{2}<\/time>[\s\S]*Clima em Recife/, 'relógio vem no HTML, sem depender do clima');
   assert.match(clockPage, /data-time-zone="America\/Recife"/, 'relógio usa o fuso salvo');
+  assert.match(clockPage, /data-resources="ok"[^>]*>[\s\S]*?Recursos do servidor[\s\S]*?data-resource="cpu"[\s\S]*?Medido no host/, 'Recursos do servidor junto do Relógio e clima');
   assert.equal(widgetsOf(await (await fetch(new URL(home, origin))).text()), homeWidgets, 'os widgets de um painel não mudam o outro');
   // O clima depende da internet: aqui só se confere que a API responde, com ou sem rede.
   const weatherResponse = await fetch(new URL(`/api/weather?dashboard=${otherPath.split('/').pop()}`, origin));

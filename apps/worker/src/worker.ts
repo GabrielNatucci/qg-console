@@ -3,9 +3,13 @@ import {
   closeDatabase,
   getDatabase,
   pruneCheckSamples,
-  setWorkerStatus
+  recordServerResources,
+  RESOURCES_INTERVAL_MS,
+  setWorkerStatus,
+  type ServerResources
 } from '@qg/core';
 import { readConfig, type WorkerConfig } from './config.js';
+import { DEFAULT_HOST_PROC, ResourceSampler, type ResourceSamplerOptions } from './resources.js';
 import { Scheduler, type SchedulerOptions } from './scheduler.js';
 
 /** Frequência com que o agendador procura checagens vencidas. */
@@ -22,7 +26,19 @@ export interface Worker {
 export interface StartOptions extends Partial<WorkerConfig> {
   check?: SchedulerOptions['check'];
   log?: boolean;
+  /**
+   * De onde ler CPU e RAM do host; `false` desliga a leitura. Padrão: a pasta de
+   * `QG_HOST_PROC` ou `/host/proc`.
+   */
+  resources?: ResourceSamplerOptions | false;
 }
+
+/** Mensagem de log para cada motivo de uma métrica do host ficar de fora. */
+const RESOURCE_ISSUE_LOGS = {
+  missing: 'arquivo do /proc do host não montado',
+  lxcfs: 'arquivo do lxcfs, que mostra o container e não o host',
+  unreadable: 'não foi possível ler'
+} as const;
 
 /** Abre o banco, registra a configuração e inicia o loop de checagens. */
 export function startWorker(options: StartOptions = {}): Worker {
@@ -76,6 +92,44 @@ export function startWorker(options: StartOptions = {}): Worker {
   prune();
   const pruneTimer = setInterval(prune, PRUNE_INTERVAL_MS);
 
+  // CPU e RAM do host para o widget Recursos do servidor.
+  const resourcesOptions = options.resources ?? { root: process.env.QG_HOST_PROC || DEFAULT_HOST_PROC };
+  let resourcesTimer: ReturnType<typeof setInterval> | undefined;
+  let sampling: Promise<void> | undefined;
+  if (resourcesOptions) {
+    const sampler = new ResourceSampler(resourcesOptions);
+    let lastIssues = '';
+    const logIssues = (resources: ServerResources) => {
+      if (options.log === false) return;
+      const issues = [
+        resources.cpuIssue && `CPU (${RESOURCE_ISSUE_LOGS[resources.cpuIssue]})`,
+        resources.memoryIssue && `RAM (${RESOURCE_ISSUE_LOGS[resources.memoryIssue]})`
+      ]
+        .filter(Boolean)
+        .join(', ');
+      if (issues === lastIssues) return;
+      lastIssues = issues;
+      console.log(
+        issues
+          ? `[qg-worker] Recursos do servidor em ${resourcesOptions.root} indisponíveis: ${issues}.`
+          : `[qg-worker] Lendo CPU e RAM do host em ${resourcesOptions.root}.`
+      );
+    };
+    const sample = () => {
+      if (sampling) return;
+      sampling = sampler
+        .sample()
+        .then((resources) => {
+          recordServerResources(database, resources);
+          logIssues(resources);
+        })
+        .catch((error) => console.error('[qg-worker] Falha ao ler CPU e RAM:', error))
+        .finally(() => (sampling = undefined));
+    };
+    sample();
+    resourcesTimer = setInterval(sample, RESOURCES_INTERVAL_MS);
+  }
+
   if (options.log !== false) {
     console.log(
       `[qg-worker] Checando a cada ${config.intervalMs / 1000} s, timeout de ${config.timeoutMs / 1000} s, ` +
@@ -89,7 +143,9 @@ export function startWorker(options: StartOptions = {}): Worker {
       stopping ??= (async () => {
         clearInterval(timer);
         clearInterval(pruneTimer);
+        clearInterval(resourcesTimer);
         await scheduler.stop();
+        await sampling;
         closeDatabase();
       })();
       return stopping;

@@ -105,7 +105,7 @@ Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre
 
 - **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso). Trocar o tema em qualquer painel muda todos os painéis, o login e as páginas de erro;
 - **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
-- **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
+- **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima** (com [Recursos do servidor](#recursos-do-servidor)), a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
 O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava as escolhas no SQLite, e **Cancelar**, **×** ou **Esc** descartam. O servidor já entrega cada página com o tema da aplicação (sem piscar no tema padrão), e outras abas abertas passam ao tema novo na próxima atualização do painel (até 10 s). Ao atualizar de uma versão com tema por painel, a aplicação fica com o tema do primeiro painel.
 
@@ -168,8 +168,24 @@ Com **Relógio e clima** escolhido em Configurações, a faixa acima da grade mo
 
 - **Hora local:** hora (HH:MM) e data por extenso em pt-BR, no fuso configurado no painel (e não no fuso do navegador). O relógio roda no navegador e não depende de rede.
 - **Clima em <cidade>:** temperatura, condição (códigos WMO traduzidos), máxima e mínima do dia, vento (km/h) e umidade, do [Open-Meteo](https://open-meteo.com/), sem chave de API. A cidade é procurada pelo nome no geocoding do Open-Meteo; para cidades com o mesmo nome, use `Cidade, Estado` ou `Cidade, País` (por exemplo, `Valinhos, São Paulo`).
+- **Recursos do servidor:** uso de CPU e RAM do host (veja [Recursos do servidor](#recursos-do-servidor)).
 
 Quem consulta o Open-Meteo é o servidor (`GET /api/weather?dashboard=<id>`), com cache em memória: a cidade encontrada fica guardada por um dia, a previsão por 15 minutos e uma falha por 1 minuto. Buscas simultâneas da mesma cidade são compartilhadas. O navegador busca o clima depois de abrir o painel e atualiza a cada 10 minutos. Por isso, **sem internet o painel abre normalmente, o relógio funciona e o clima mostra um aviso discreto** ("Clima indisponível no momento" ou "Cidade não encontrada"), tentando de novo a cada 2 minutos. O container `web` precisa de acesso de saída a `geocoding-api.open-meteo.com` e `api.open-meteo.com` para o clima funcionar.
+
+## Recursos do servidor
+
+Com **Relógio e clima**, o bloco de widgets também mostra **Recursos do servidor**: o uso de CPU e de RAM do **host** (a máquina que roda o Docker), em barras com a porcentagem em texto, atualizadas junto com os cartões (a cada 10 s).
+
+- **CPU:** a fração do tempo em que as CPUs não ficaram ociosas (nem em `iowait`) nos últimos 5 s, a mesma conta do `top` (100% menos `id` e `wa`). Logo depois de o worker iniciar, aparece **Medindo…** até a segunda leitura.
+- **RAM:** a memória em uso como no `free`: o total menos a disponível (`MemAvailable`). A linha "Medido no host" mostra os valores em GiB, como o `free -h`.
+
+Quem lê as métricas é o worker, a cada 5 s, nos arquivos `/proc/stat` e `/proc/meminfo` do host, que o `compose.yaml` monta em `/host/proc` (só leitura). O worker grava a última leitura no SQLite e o painel lê esse valor. Para ler de outra pasta, defina `QG_HOST_PROC` no worker.
+
+O widget nunca mostra números do container no lugar dos do host. Em vez disso, ele avisa quando:
+
+- os arquivos do host não estão montados (por exemplo, no Docker Desktop, que não tem o `/proc` do host: tire as duas linhas do `compose.yaml`);
+- o Docker roda dentro de um **LXC com lxcfs** (comum no Proxmox). Nesse caso o `/proc/meminfo` do LXC é virtual e, lido por um container, mostra a memória do próprio container. A CPU continua sendo mostrada, e a RAM aparece como indisponível;
+- a última leitura tem mais de 30 s (o worker pode estar parado).
 
 ## Desenvolvimento com Docker
 
@@ -219,7 +235,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; O widget de recursos do servidor (CPU e RAM) fica para uma próxima etapa.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 
@@ -231,7 +247,7 @@ A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login, cadastra, edita e remove serviços de teste e espera o worker marcar os status ao vivo (online, offline, metadados bloqueados e desativado). Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login, cadastra, edita e remove serviços de teste e espera o worker marcar os status ao vivo (online, offline, metadados bloqueados e desativado). Ele também espera o worker gravar CPU e RAM do host. Após a validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |

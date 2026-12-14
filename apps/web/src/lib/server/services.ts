@@ -4,6 +4,7 @@ import {
   getDashboard,
   getDatabase,
   getDefaultDashboard,
+  getServerResources,
   getWorkerStatus,
   listDashboards,
   listServices,
@@ -12,6 +13,7 @@ import {
   type Service
 } from '@qg/core';
 import { error } from '@sveltejs/kit';
+import { toResourcesView } from '$lib/resources-view';
 import type { ServiceView } from '$lib/service-view';
 
 /**
@@ -94,7 +96,8 @@ export function parseDashboardId(raw: string | null | undefined) {
 
 /**
  * Um painel, a lista de painéis do seletor, os serviços prontos para a grade
- * (com o status calculado agora) e a disponibilidade das últimas 24 horas.
+ * (com o status calculado agora), a disponibilidade das últimas 24 horas e a
+ * última leitura de CPU e RAM do host.
  * Responde 404 se o painel não existir.
  */
 export function loadDashboard(dashboardId: number, now = Date.now()) {
@@ -106,6 +109,7 @@ export function loadDashboard(dashboardId: number, now = Date.now()) {
     dashboard,
     dashboards: listDashboards(database),
     services: listServices(database, dashboard.id).map((service) => toServiceView(service, now, staleAfter)),
-    availability: getAvailability(database, dashboard.id, now)
+    availability: getAvailability(database, dashboard.id, now),
+    resources: toResourcesView(getServerResources(database), now)
   };
 }

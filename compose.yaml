@@ -28,6 +28,11 @@ services:
       QG_CHECK_CONCURRENCY: ${QG_CHECK_CONCURRENCY:-5}
     volumes:
       - sqlite:/data
+      # CPU e RAM do host para o widget Recursos do servidor, só leitura. Sem estas
+      # duas linhas (por exemplo, no Docker Desktop), o widget avisa que as métricas
+      # do host estão indisponíveis em vez de mostrar números do container.
+      - /proc/stat:/host/proc/stat:ro
+      - /proc/meminfo:/host/proc/meminfo:ro
     depends_on:
       web:
         condition: service_healthy

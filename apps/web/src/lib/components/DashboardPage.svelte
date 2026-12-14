@@ -19,6 +19,7 @@
   import type { DashboardSettings } from '$lib/appearance-view';
   import type { Availability } from '$lib/availability';
   import type { DashboardLayout } from '$lib/layout-view';
+  import type { ResourcesView } from '$lib/resources-view';
   import type { EditedService, ServiceView } from '$lib/service-view';
 
   interface Props {
@@ -28,6 +29,7 @@
       dashboards: DashboardSummary[];
       services: ServiceView[];
       availability: Availability;
+      resources: ResourcesView;
     };
   }
 
@@ -40,6 +42,8 @@
   // página sempre que eles mudam (por exemplo, depois de salvar um serviço).
   let services: ServiceView[] = $derived(data.services);
   let availability: Availability = $derived(data.availability);
+  // CPU e RAM do host, para o widget Recursos do servidor.
+  let resources: ResourcesView = $derived(data.resources);
   // Lista do seletor, também atualizada pelo polling (painéis criados ou removidos em outra aba).
   let dashboards: DashboardSummary[] = $derived(data.dashboards);
   // O painel (nome e layout), também atualizado pelo polling: uma mudança feita em
@@ -151,6 +155,7 @@
           availability: Availability;
           dashboards: DashboardSummary[];
           dashboard: Dashboard;
+          resources: ResourcesView;
         };
         // Descarta a resposta se a página recarregou os dados (ou saiu do painel) enquanto ela vinha.
         if (data.services === base && !unmount.signal.aborted) {
@@ -158,6 +163,7 @@
           availability = body.availability;
           dashboards = body.dashboards;
           dashboard = body.dashboard;
+          resources = body.resources;
         }
       } catch {
         // Sem conexão com o painel: tenta de novo no próximo ciclo.
@@ -217,6 +223,7 @@
       timeZone={widgets.timeZone}
       city={widgets.weatherCity}
       savedCity={storedSettings.widgets.weatherCity}
+      {resources}
     />
   {:else if services.length > 0}
     <NetworkHealth {services} {availability} />
