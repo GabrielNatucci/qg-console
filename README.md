@@ -184,7 +184,7 @@ Quem lê as métricas é o worker, a cada 5 s, nos arquivos `/proc/stat` e `/pro
 O widget nunca mostra números do container no lugar dos do host. Em vez disso, ele avisa quando:
 
 - os arquivos do host não estão montados (por exemplo, no Docker Desktop, que não tem o `/proc` do host: tire as duas linhas do `compose.yaml`);
-- o Docker roda dentro de um **LXC com lxcfs** (comum no Proxmox). Nesse caso o `/proc/meminfo` do LXC é virtual e, lido por um container, mostra a memória do próprio container. A CPU continua sendo mostrada, e a RAM aparece como indisponível;
+- o Docker roda dentro de um **LXC com lxcfs** (comum no Proxmox). Nesse caso o `/proc/meminfo` do LXC é virtual e, lido por um container, mostra a memória do próprio container. A CPU continua sendo mostrada, e a RAM aparece como indisponível. O `/proc/stat` do lxcfs lista as CPUs que o container que lê pode usar: num LXC, não limite as CPUs do worker (`cpuset`), ou a CPU mostrada passa a ser só a dessas CPUs;
 - a última leitura tem mais de 30 s (o worker pode estar parado).
 
 ## Desenvolvimento com Docker

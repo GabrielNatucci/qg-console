@@ -78,6 +78,12 @@ describe('ResourceSampler', () => {
     const link = join(directory, 'link');
     symlinkSync(root, link);
     expect(await new ResourceSampler({ root: link, mountinfoPath }).sample(1)).toMatchObject({ memoryIssue: 'lxcfs' });
+    // Links para os próprios arquivos, numa pasta comum.
+    const links = join(directory, 'links');
+    mkdirSync(links);
+    symlinkSync(join(root, 'stat'), join(links, 'stat'));
+    symlinkSync(join(root, 'meminfo'), join(links, 'meminfo'));
+    expect(await new ResourceSampler({ root: links, mountinfoPath }).sample(1)).toMatchObject({ memoryIssue: 'lxcfs' });
   });
 
   it('conteúdo que não dá para entender fica como ilegível', async () => {

@@ -38,8 +38,7 @@ export class ResourceSampler {
 
   async sample(now = Date.now()): Promise<ServerResources> {
     const mountinfo = await readFile(this.#mountinfoPath, 'utf8').catch(() => '');
-    // O mountinfo traz caminhos absolutos, sem links: compara com o caminho real da pasta.
-    const root = await realpath(this.#root).catch(() => resolve(this.#root));
+    const root = resolve(this.#root);
     const [stat, meminfo] = await Promise.all([
       this.#read(root, 'stat', parseProcStat, mountinfo, false),
       // Num LXC com lxcfs, o meminfo lido por um container traz a memória do
@@ -80,7 +79,12 @@ export class ResourceSampler {
       const code = (error as NodeJS.ErrnoException).code;
       return { ok: false, issue: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable' };
     }
-    if (refuseLxcfs && filesystemTypeAt(mountinfo, path) === 'fuse.lxcfs') return { ok: false, issue: 'lxcfs' };
+    if (refuseLxcfs) {
+      // O mountinfo traz caminhos absolutos, sem links: compara com o caminho real
+      // do arquivo (a pasta ou o próprio arquivo podem ser links).
+      const real = await realpath(path).catch(() => path);
+      if (filesystemTypeAt(mountinfo, real) === 'fuse.lxcfs') return { ok: false, issue: 'lxcfs' };
+    }
     const value = parse(text);
     return value === undefined ? { ok: false, issue: 'unreadable' } : { ok: true, value };
   }
