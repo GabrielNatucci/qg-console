@@ -502,6 +502,19 @@ if (adminPassword) {
   assert.match(clockPage, /Hora local[\s\S]*<time[^>]*>\d{2}:\d{2}<\/time>[\s\S]*Clima em Recife/, 'relógio vem no HTML, sem depender do clima');
   assert.match(clockPage, /data-time-zone="America\/Recife"/, 'relógio usa o fuso salvo');
   assert.equal(widgetsOf(await (await fetch(new URL(home, origin))).text()), homeWidgets, 'os widgets de um painel não mudam o outro');
+  // Posição dos widgets: Topo (padrão), Esquerda ou Direita, persistida por painel.
+  const positionOf = (page) => page.match(/data-widgets-position="(top|left|right)"/)?.[1];
+  assert.equal(positionOf(clockPage), 'top', 'widgets começam no topo');
+  for (const position of ['left', 'right', 'top']) {
+    const savedPosition = await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'America/Recife', weatherCity: 'Recife', widgetsPosition: position });
+    assert.equal(savedPosition.result.type, 'success', `salvar widgets em ${position}`);
+    assert.equal(positionOf(await (await fetch(new URL(otherPath, origin))).text()), position, `posição ${position} persiste ao recarregar`);
+  }
+  assert.equal(
+    (await action(`${otherPath}?/saveAppearance`, cookie, { ...clockFields, timeZone: 'America/Recife', weatherCity: 'Recife', widgetsPosition: 'bottom' })).result.status,
+    400,
+    'posição inválida é recusada'
+  );
   // O clima depende da internet: aqui só se confere que a API responde, com ou sem rede.
   const weatherResponse = await fetch(new URL(`/api/weather?dashboard=${otherPath.split('/').pop()}`, origin));
   assert.equal(weatherResponse.status, 200, 'API de clima responde 200');

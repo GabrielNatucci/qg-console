@@ -90,70 +90,80 @@
 </script>
 
 <section class="widgets" aria-label="Relógio e clima" data-widgets="clock-weather">
-  <div class="widget widget--clock">
-    <h2 class="widget__title">Hora local</h2>
-    <p class="clock__time" data-time-zone={timeZone}>
-      <time datetime={clock.iso}>{clock.time}</time>
-    </p>
-    <p class="clock__date">{clock.date}</p>
-  </div>
-
-  <span class="widgets__divider" aria-hidden="true"></span>
-
-  <div class="widget widget--weather" aria-live="polite" aria-busy={loading && !pendingCity}>
-    <h2 class="widget__title">Clima em {heading}</h2>
-    {#if pendingCity}
-      <p class="weather__notice" data-weather="pending">Salve as configurações para ver o clima desta cidade.</p>
-    {:else if report}
-      <div class="weather" data-weather="ok" data-kind={report.kind}>
-        <div class="weather__now">
-          <svg class="weather__icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={icon} />
-          </svg>
-          <p class="weather__temperature">
-            <span class="visually-hidden">Temperatura:</span>
-            {formatDegrees(report.temperature)}
-          </p>
-          <div class="weather__summary">
-            <p class="weather__condition">{report.condition}</p>
-            <p class="weather__range">
-              Máx. {formatDegrees(report.max)} <span aria-hidden="true">/</span> Mín. {formatDegrees(report.min)}
-            </p>
-          </div>
-        </div>
-        <dl class="weather__details">
-          <div>
-            <dt>Vento</dt>
-            <dd>{Math.round(report.windKmh)} km/h</dd>
-          </div>
-          <div>
-            <dt>Umidade</dt>
-            <dd>{Math.round(report.humidity)}%</dd>
-          </div>
-        </dl>
-      </div>
-    {:else if weather?.state === 'error'}
-      <p class="weather__notice" data-weather="error">
-        <span class="weather__mark" aria-hidden="true">!</span>
-        {weather.reason === 'not-found'
-          ? 'Cidade não encontrada. Confira o nome em Configurações.'
-          : 'Clima indisponível no momento. O painel tenta de novo em instantes.'}
+  <div class="widgets__layout">
+    <div class="widget widget--clock">
+      <h2 class="widget__title">Hora local</h2>
+      <p class="clock__time" data-time-zone={timeZone}>
+        <time datetime={clock.iso}>{clock.time}</time>
       </p>
-    {:else}
-      <p class="weather__notice" data-weather="loading">Carregando o clima…</p>
-    {/if}
+      <p class="clock__date">{clock.date}</p>
+    </div>
+
+    <span class="widgets__divider" aria-hidden="true"></span>
+
+    <div class="widget widget--weather" aria-live="polite" aria-busy={loading && !pendingCity}>
+      <h2 class="widget__title">Clima em {heading}</h2>
+      {#if pendingCity}
+        <p class="weather__notice" data-weather="pending">Salve as configurações para ver o clima desta cidade.</p>
+      {:else if report}
+        <div class="weather" data-weather="ok" data-kind={report.kind}>
+          <div class="weather__now">
+            <svg class="weather__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d={icon} />
+            </svg>
+            <p class="weather__temperature">
+              <span class="visually-hidden">Temperatura:</span>
+              {formatDegrees(report.temperature)}
+            </p>
+            <div class="weather__summary">
+              <p class="weather__condition">{report.condition}</p>
+              <p class="weather__range">
+                Máx. {formatDegrees(report.max)} <span aria-hidden="true">/</span> Mín. {formatDegrees(report.min)}
+              </p>
+            </div>
+          </div>
+          <dl class="weather__details">
+            <div>
+              <dt>Vento</dt>
+              <dd>{Math.round(report.windKmh)} km/h</dd>
+            </div>
+            <div>
+              <dt>Umidade</dt>
+              <dd>{Math.round(report.humidity)}%</dd>
+            </div>
+          </dl>
+        </div>
+      {:else if weather?.state === 'error'}
+        <p class="weather__notice" data-weather="error">
+          <span class="weather__mark" aria-hidden="true">!</span>
+          {weather.reason === 'not-found'
+            ? 'Cidade não encontrada. Confira o nome em Configurações.'
+            : 'Clima indisponível no momento. O painel tenta de novo em instantes.'}
+        </p>
+      {:else}
+        <p class="weather__notice" data-weather="loading">Carregando o clima…</p>
+      {/if}
+    </div>
   </div>
 </section>
 
 <style>
+  /*
+   * O bloco se ajusta à própria largura (container query), e não à da tela: ao
+   * lado da grade (widgets à esquerda ou à direita) ele é estreito mesmo no desktop.
+   */
   .widgets {
-    display: flex;
-    gap: var(--qg-space-6) 2.5rem;
+    container: widgets / inline-size;
     margin-bottom: var(--qg-space-5);
     padding: 1.25rem var(--qg-space-6) var(--qg-space-6);
     border-radius: 14px;
     background: var(--qg-color-band);
     color: var(--qg-color-on-band);
+  }
+
+  .widgets__layout {
+    display: flex;
+    gap: var(--qg-space-6) 2.5rem;
   }
 
   .widget {
@@ -290,8 +300,9 @@
     font-weight: var(--qg-weight-bold);
   }
 
-  @media (max-width: 52rem) {
-    .widgets {
+/* Relógio e clima um embaixo do outro quando não cabem lado a lado. */
+  @container widgets (max-width: 44rem) {
+    .widgets__layout {
       flex-direction: column;
     }
 
@@ -305,17 +316,70 @@
     }
   }
 
-  @media (max-width: 40rem) {
-    .widgets {
-      padding: var(--qg-space-4);
+  /*
+   * Bloco estreito (widgets ao lado da grade, ou celular): como nas telas
+   * "Widgets à esquerda/direita", ícone, temperatura e máxima/mínima numa linha,
+   * a condição embaixo.
+   */
+  @container widgets (max-width: 30rem) {
+    .clock__time {
+      font-size: 4.125rem;
     }
 
-    .clock__time {
-      font-size: 3.5rem;
+    .clock__date {
+      font-size: 0.8125rem;
+    }
+
+    .weather {
+      gap: var(--qg-space-3);
+    }
+
+    /* A máxima/mínima não quebra: se não couber ao lado da temperatura, desce inteira. */
+    .weather__now {
+      gap: 0.25rem 0.5rem;
+    }
+
+    .weather__icon {
+      width: 2.5rem;
+      height: 2.5rem;
     }
 
     .weather__temperature {
       font-size: 2.75rem;
+    }
+
+    .weather__summary {
+      display: contents;
+    }
+
+    .weather__condition {
+      flex-basis: 100%;
+      order: 1;
+      font-size: var(--qg-text-base);
+    }
+
+    .weather__range {
+      margin-top: 0;
+      font-size: 0.8125rem;
+      white-space: nowrap;
+    }
+
+    .weather__details {
+      gap: var(--qg-space-2) 1.5rem;
+      font-size: 0.8125rem;
+    }
+  }
+
+  /* Celular muito estreito: o relógio grande não pode empurrar a página para os lados. */
+  @container widgets (max-width: 13rem) {
+    .clock__time {
+      font-size: 3.5rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .widgets {
+      padding: var(--qg-space-4);
     }
   }
 </style>

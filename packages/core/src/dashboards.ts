@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { getAppTheme, type CardShape, type DashboardAppearance, type Theme } from './appearance.js';
 import type { DashboardLayout, Density } from './layout.js';
-import type { DashboardWidgets, WidgetContent } from './widgets.js';
+import type { DashboardWidgets, WidgetContent, WidgetPosition } from './widgets.js';
 
 export interface Dashboard {
   id: number;
@@ -56,9 +56,11 @@ interface DashboardRow {
   widgets: WidgetContent;
   time_zone: string;
   weather_city: string;
+  widgets_position: WidgetPosition;
 }
 
-const DASHBOARD_COLUMNS = 'id, name, grid_columns, density, card_shape, widgets, time_zone, weather_city';
+const DASHBOARD_COLUMNS =
+  'id, name, grid_columns, density, card_shape, widgets, time_zone, weather_city, widgets_position';
 
 function toDashboard(row: DashboardRow, theme: Theme): Dashboard {
   return {
@@ -66,7 +68,12 @@ function toDashboard(row: DashboardRow, theme: Theme): Dashboard {
     name: row.name,
     layout: { columns: row.grid_columns, density: row.density },
     appearance: { theme, cardShape: row.card_shape },
-    widgets: { content: row.widgets, timeZone: row.time_zone, weatherCity: row.weather_city }
+    widgets: {
+      content: row.widgets,
+      timeZone: row.time_zone,
+      weatherCity: row.weather_city,
+      position: row.widgets_position
+    }
   };
 }
 
