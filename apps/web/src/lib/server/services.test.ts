@@ -61,7 +61,7 @@ function loadPage(dashboard = 1, locals: Record<string, unknown> = { admin: fals
       name: string;
       layout: { columns: number; density: string };
       appearance: { theme: string; cardShape: string };
-      widgets: { content: string; timeZone: string; weatherCity: string };
+      widgets: { content: string; timeZone: string; weatherCity: string; position: string };
     };
     dashboards: { id: number; name: string }[];
     services: ServiceView[];
@@ -431,7 +431,7 @@ describe('temas e formato dos cartões', () => {
     const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
     expect(await runAction('saveAppearance', { theme: 'mare', cardShape: 'square' }, true, office)).toEqual({
       appearance: { theme: 'mare', cardShape: 'square' },
-      widgets: { content: 'health', timeZone: 'America/Sao_Paulo', weatherCity: 'São Paulo' }
+      widgets: { content: 'health', timeZone: 'America/Sao_Paulo', weatherCity: 'São Paulo', position: 'top' }
     });
     closeDatabase();
     const locals: Record<string, unknown> = { admin: false };
@@ -533,7 +533,7 @@ describe('relógio e clima', () => {
     const saved = await runAction('saveAppearance', { ...clock, timeZone: 'Europe/Lisbon', weatherCity: ' Lisboa ' }, true, office);
     expect(saved).toMatchObject({ widgets: { content: 'clock-weather', timeZone: 'Europe/Lisbon', weatherCity: 'Lisboa' } });
     closeDatabase();
-    expect(loadPage(office).dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'Europe/Lisbon', weatherCity: 'Lisboa' });
+    expect(loadPage(office).dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'Europe/Lisbon', weatherCity: 'Lisboa', position: 'top' });
     expect(loadPage(1).dashboard.widgets.content).toBe('health');
   });
 
@@ -541,7 +541,28 @@ describe('relógio e clima', () => {
     await runAction('saveAppearance', { ...clock, timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' });
     const back = await runAction('saveAppearance', { ...clock, widgets: 'health', timeZone: 'x', weatherCity: '' });
     expect(back).toMatchObject({ widgets: { content: 'health', timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' } });
-    expect(loadPage().dashboard.widgets).toEqual({ content: 'health', timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio' });
+    expect(loadPage().dashboard.widgets).toEqual({ content: 'health', timeZone: 'Asia/Tokyo', weatherCity: 'Tóquio', position: 'top' });
+  });
+
+  it('salva a posição dos widgets por painel e a mantém ao voltar para Saúde da rede', async () => {
+    const office = ((await runAction('createDashboard', { name: 'Escritório' })) as { created: number }).created;
+    for (const position of ['left', 'right', 'top', 'right']) {
+      const saved = await runAction('saveAppearance', { ...clock, timeZone: 'UTC', weatherCity: 'Recife', widgetsPosition: position }, true, office);
+      expect(saved).toMatchObject({ widgets: { position } });
+      expect(loadPage(office).dashboard.widgets.position).toBe(position);
+    }
+    expect(loadPage(1).dashboard.widgets.position).toBe('top');
+    // Com Saúde da rede o campo não vai no envio: a posição salva fica guardada.
+    await runAction('saveAppearance', { ...clock, widgets: 'health', widgetsPosition: 'left' }, true, office);
+    expect(loadPage(office).dashboard.widgets).toMatchObject({ content: 'health', position: 'right' });
+    // Sem o campo (cliente antigo), também.
+    await runAction('saveAppearance', { ...clock, timeZone: 'UTC', weatherCity: 'Recife' }, true, office);
+    expect(loadPage(office).dashboard.widgets).toMatchObject({ content: 'clock-weather', position: 'right' });
+
+    const invalid = await runAction('saveAppearance', { ...clock, timeZone: 'UTC', weatherCity: 'Recife', widgetsPosition: 'bottom' }, true, office);
+    expect(isActionFailure(invalid) && invalid.status).toBe(400);
+    expect((invalid as { data?: { errors?: unknown } }).data?.errors).toEqual({ position: 'Escolha Topo, Esquerda ou Direita.' });
+    expect(loadPage(office).dashboard.widgets.position).toBe('right');
   });
 
   it('recusa fuso, cidade e conteúdo inválidos sem salvar nada', async () => {
@@ -560,7 +581,7 @@ describe('relógio e clima', () => {
   it('o envio sem widgets só muda a aparência', async () => {
     await runAction('saveAppearance', { ...clock, timeZone: 'UTC', weatherCity: 'Recife' });
     await runAction('saveAppearance', { theme: 'ambar', cardShape: 'square' });
-    expect(loadPage().dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'UTC', weatherCity: 'Recife' });
+    expect(loadPage().dashboard.widgets).toEqual({ content: 'clock-weather', timeZone: 'UTC', weatherCity: 'Recife', position: 'top' });
   });
 
   it('a API de clima valida o painel', async () => {

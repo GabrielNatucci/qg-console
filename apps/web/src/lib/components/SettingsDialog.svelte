@@ -10,10 +10,13 @@
     THEME_OPTIONS,
     WIDGET_CONTENT_LABELS,
     WIDGET_CONTENTS,
+    WIDGET_POSITION_LABELS,
+    WIDGET_POSITIONS,
     type AppearanceFormErrors,
     type Theme,
     type DashboardSettings,
-    type WidgetContent
+    type WidgetContent,
+    type WidgetPosition
   } from '$lib/appearance-view';
   import { saveDeadline } from '$lib/layout-view';
   import { timeZoneOptions } from '$lib/weather-view';
@@ -46,7 +49,8 @@
     cardShape: 'rectangular' as DashboardSettings['appearance']['cardShape'],
     widgets: 'health' as WidgetContent,
     timeZone: 'America/Sao_Paulo',
-    weatherCity: 'São Paulo'
+    weatherCity: 'São Paulo',
+    position: 'top' as WidgetPosition
   });
   // O admin escolheu um tema neste modal. Sem escolha, o envio pede ao servidor
   // para manter o tema atual (que pode ter mudado em outra aba).
@@ -88,7 +92,8 @@
       ...appearance,
       widgets: widgets.content,
       timeZone: widgets.timeZone,
-      weatherCity: widgets.weatherCity
+      weatherCity: widgets.weatherCity,
+      position: widgets.position
     };
     errors = {};
     submitting = false;
@@ -103,7 +108,12 @@
   function current(): DashboardSettings {
     return {
       appearance: { theme: shownTheme, cardShape: values.cardShape },
-      widgets: { content: values.widgets, timeZone: values.timeZone, weatherCity: values.weatherCity.trim() }
+      widgets: {
+        content: values.widgets,
+        timeZone: values.timeZone,
+        weatherCity: values.weatherCity.trim(),
+        position: values.position
+      }
     };
   }
 
@@ -310,6 +320,33 @@
       </fieldset>
 
       {#if values.widgets === 'clock-weather'}
+        <fieldset class="choices" disabled={submitting} aria-describedby="{id}-position-hint">
+          <legend class="choices__legend">Posição dos widgets</legend>
+          <p id="{id}-position-hint" class="qg-field__hint choices__hint">Em telas estreitas, os widgets ficam acima da grade.</p>
+          <div class="choices__grid choices__grid--three">
+            {#each WIDGET_POSITIONS as position (position)}
+              <label class="choice">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="widgetsPosition"
+                  value={position}
+                  bind:group={values.position}
+                  onchange={preview}
+                />
+                <span class="choice__label">{WIDGET_POSITION_LABELS[position]}</span>
+                <span class="choice__check" aria-hidden="true">✓</span>
+              </label>
+            {/each}
+          </div>
+          {#if errors.position}
+            <p class="qg-field__error">
+              <span class="qg-field__error-mark" aria-hidden="true">!</span>
+              {errors.position}
+            </p>
+          {/if}
+        </fieldset>
+
         <div class="settings__fields">
           <div class="qg-field">
             <label class="qg-field__label" for="{id}-time-zone">Fuso horário</label>
@@ -415,6 +452,37 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
     gap: 0.5rem;
+  }
+
+  /* Posição dos widgets: as três opções sempre lado a lado, mais justas no celular. */
+  .choices__grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+
+  .choices__grid--three .choice {
+    gap: 0.375rem;
+    padding: 0 0.5rem;
+  }
+
+  /*
+   * No celular, o ✓ vai para o canto do botão e o rótulo fica com a largura toda,
+   * para "Esquerda" caber numa linha.
+   */
+  @media (max-width: 30rem) {
+    .choices__grid--three .choice {
+      position: relative;
+      padding: 0 0.375rem;
+      text-align: center;
+    }
+
+    .choices__grid--three .choice__check {
+      position: absolute;
+      top: 0.125rem;
+      right: 0.3125rem;
+      font-size: 0.75rem;
+      line-height: 1;
+    }
   }
 
   .choice {
