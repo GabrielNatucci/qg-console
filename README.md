@@ -101,13 +101,13 @@ Se o servidor não responder em 15 s, o modal cancela o envio, libera os campos 
 
 ## Configurações: tema, formato dos cartões e widgets
 
-Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets do painel atual:
+Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre o modal de aparência e widgets. O tema vale para a aplicação toda; o formato dos cartões e os widgets são do painel atual:
 
-- **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso);
+- **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso). Trocar o tema em qualquer painel muda todos os painéis, o login e as páginas de erro;
 - **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
 - **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
-O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava a escolha do painel no SQLite, e **Cancelar**, **×** ou **Esc** descartam. Cada painel tem a própria aparência, e o servidor já entrega a página com o tema do painel (sem piscar no tema padrão).
+O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava as escolhas no SQLite, e **Cancelar**, **×** ou **Esc** descartam. O servidor já entrega cada página com o tema da aplicação (sem piscar no tema padrão), e outras abas abertas passam ao tema novo na próxima atualização do painel (até 10 s). Ao atualizar de uma versão com tema por painel, a aplicação fica com o tema do primeiro painel.
 
 Os temas só redefinem as cores dos tokens em `apps/web/src/lib/styles/theme.css`, com os valores das telas do design. Um teste (`theme.test.ts`) confere o contraste de cada tema: pelo menos 4,5:1 para texto e 3:1 para ícones, barras e foco.
 
@@ -225,7 +225,7 @@ As cores, a tipografia, os espaçamentos principais e os raios do tema ficam com
 
 ## Prévia do repositório
 
-A marca atual usa a variante **Estação**, com as cores do tema do painel. A pasta [`apps/web/static/icons`](apps/web/static/icons) reúne os ícones QG Terminal de Estação, Obsidiana, Maré e Âmbar, todos em 23, 32, 36, 72, 192 e 512 px.
+A marca atual usa a variante **Estação**, com as cores do tema da aplicação. A pasta [`apps/web/static/icons`](apps/web/static/icons) reúne os ícones QG Terminal de Estação, Obsidiana, Maré e Âmbar, todos em 23, 32, 36, 72, 192 e 512 px.
 
 A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png) está pronta para a prévia dos links do repositório. Para publicá-la, faça o upload nas configurações do repositório em **Settings → Social preview → Edit → Upload an image…**. [Documentação do GitHub sobre a prévia social](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview).
 

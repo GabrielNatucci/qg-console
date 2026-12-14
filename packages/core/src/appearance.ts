@@ -9,7 +9,10 @@ export const CARD_SHAPES = ['rectangular', 'square'] as const;
 export type Theme = (typeof THEMES)[number];
 export type CardShape = (typeof CARD_SHAPES)[number];
 
-/** Aparência de um painel. */
+/**
+ * Aparência de um painel. O tema é da aplicação toda (o mesmo em todos os
+ * painéis); o formato dos cartões é de cada painel.
+ */
 export interface DashboardAppearance {
   theme: Theme;
   cardShape: CardShape;
@@ -40,15 +43,32 @@ export function validateAppearanceInput(raw: { theme?: unknown; cardShape?: unkn
   return { ok: true, value: { theme: raw.theme as Theme, cardShape: raw.cardShape as CardShape } };
 }
 
+/** Tema da aplicação, usado em todos os painéis, no login e nas páginas de erro. */
+export function getAppTheme(database: DatabaseSync): Theme {
+  const row = database.prepare('SELECT theme FROM app_settings WHERE id = 1').get() as { theme: string } | undefined;
+  return isTheme(row?.theme) ? row.theme : DEFAULT_APPEARANCE.theme;
+}
+
+/** Salva o tema da aplicação. Lança um erro se o tema for inválido. */
+export function updateAppTheme(database: DatabaseSync, theme: Theme) {
+  if (!isTheme(theme)) throw new Error('Escolha um dos temas.');
+  database
+    .prepare('INSERT INTO app_settings (id, theme) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET theme = excluded.theme')
+    .run(theme);
+}
+
 /**
- * Salva a aparência de um painel. Devolve `false` se o painel não existir.
+ * Salva o formato dos cartões do painel e o tema da aplicação (que vale para
+ * todos os painéis). Devolve `false`, sem alterar nada, se o painel não existir.
  * Lança um erro se os valores forem inválidos.
  */
 export function updateDashboardAppearance(database: DatabaseSync, dashboardId: number, appearance: DashboardAppearance) {
   const result = validateAppearanceInput(appearance);
   if (!result.ok) throw new Error(Object.values(result.errors).join(' '));
   const { changes } = database
-    .prepare('UPDATE dashboards SET theme = ?, card_shape = ? WHERE id = ?')
-    .run(result.value.theme, result.value.cardShape, dashboardId);
-  return changes > 0;
+    .prepare('UPDATE dashboards SET card_shape = ? WHERE id = ?')
+    .run(result.value.cardShape, dashboardId);
+  if (changes === 0) return false;
+  updateAppTheme(database, result.value.theme);
+  return true;
 }
