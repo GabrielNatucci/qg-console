@@ -38,6 +38,8 @@ export interface ServerResources {
 export interface CpuTimes {
   busy: number;
   total: number;
+  /** CPUs somadas (as linhas `cpuN`), por exemplo `0,1,2,3`. */
+  cpus: string;
 }
 
 /**
@@ -51,11 +53,17 @@ export function parseProcStat(text: string): CpuTimes | undefined {
   if (fields.length < 4 || fields.some((value) => !Number.isFinite(value) || value < 0)) return undefined;
   const [, , , idle, iowait = 0] = fields;
   const total = fields.reduce((sum, value) => sum + value, 0);
-  return { busy: total - idle - iowait, total };
+  const cpus = [...text.matchAll(/^cpu(\d+)\s/gm)].map((match) => match[1]).join(',');
+  return { busy: total - idle - iowait, total, cpus };
 }
 
-/** Uso de CPU entre duas leituras do `/proc/stat`, de 0 a 100, ou `undefined` sem intervalo. */
+/**
+ * Uso de CPU entre duas leituras do `/proc/stat`, de 0 a 100, ou `undefined` sem
+ * intervalo ou se as CPUs mudaram entre as leituras (por exemplo, o lxcfs passou
+ * a mostrar outro conjunto): os totais acumulados não são comparáveis.
+ */
 export function cpuPercentBetween(previous: CpuTimes, next: CpuTimes): number | undefined {
+  if (previous.cpus !== next.cpus) return undefined;
   const total = next.total - previous.total;
   const busy = next.busy - previous.busy;
   if (total <= 0) return undefined;

@@ -46,6 +46,17 @@ describe('ResourceSampler', () => {
     expect((await sampler.sample(6_000)).cpuPercent).toBeCloseTo(25);
   });
 
+  it('recomeça a medir quando o conjunto de CPUs muda entre as leituras', async () => {
+    writeFileSync(join(root, 'meminfo'), MEMINFO);
+    writeFileSync(join(root, 'stat'), 'cpu  100 0 0 900 0 0 0 0 0 0\ncpu3 100 0 0 900 0 0 0 0 0 0\n');
+    const sampler = new ResourceSampler({ root, mountinfoPath });
+    await sampler.sample(1);
+    writeFileSync(join(root, 'stat'), 'cpu  101 0 0 2000 0 0 0 0 0 0\ncpu14 101 0 0 2000 0 0 0 0 0 0\n');
+    expect((await sampler.sample(2)).cpuPercent).toBeNull();
+    writeFileSync(join(root, 'stat'), 'cpu  191 0 0 2010 0 0 0 0 0 0\ncpu14 191 0 0 2010 0 0 0 0 0 0\n');
+    expect((await sampler.sample(3)).cpuPercent).toBeCloseTo(90);
+  });
+
   it('sem os arquivos montados, as duas métricas ficam como ausentes', async () => {
     const sampler = new ResourceSampler({ root: join(directory, 'nada'), mountinfoPath });
     expect(await sampler.sample(1)).toEqual({

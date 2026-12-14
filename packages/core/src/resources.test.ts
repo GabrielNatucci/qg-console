@@ -16,7 +16,7 @@ describe('parseProcStat', () => {
   it('soma os tempos da linha cpu e trata idle e iowait como ociosos', () => {
     const text = 'cpu  100 5 50 800 40 1 2 3 7 0\ncpu0 50 2 25 400 20 0 1 1 3 0\nintr 1 2 3\n';
     // user+nice+system+idle+iowait+irq+softirq+steal; guest fica de fora.
-    expect(parseProcStat(text)).toEqual({ busy: 161, total: 1001 });
+    expect(parseProcStat(text)).toEqual({ busy: 161, total: 1001, cpus: '0' });
   });
 
   it('recusa conteúdo sem a linha cpu ou com números inválidos', () => {
@@ -28,13 +28,17 @@ describe('parseProcStat', () => {
 
 describe('cpuPercentBetween', () => {
   it('é a fração ocupada do tempo entre as leituras', () => {
-    expect(cpuPercentBetween({ busy: 100, total: 1000 }, { busy: 134, total: 1100 })).toBeCloseTo(34);
+    expect(cpuPercentBetween({ busy: 100, total: 1000, cpus: '0,1' }, { busy: 134, total: 1100, cpus: '0,1' })).toBeCloseTo(34);
+  });
+
+  it('não compara leituras de conjuntos diferentes de CPUs', () => {
+    expect(cpuPercentBetween({ busy: 100, total: 1000, cpus: '3' }, { busy: 134, total: 1100, cpus: '14' })).toBeUndefined();
   });
 
   it('sem tempo decorrido não há porcentagem, e o valor fica entre 0 e 100', () => {
-    expect(cpuPercentBetween({ busy: 1, total: 10 }, { busy: 1, total: 10 })).toBeUndefined();
-    expect(cpuPercentBetween({ busy: 10, total: 10 }, { busy: 5, total: 20 })).toBe(0);
-    expect(cpuPercentBetween({ busy: 0, total: 10 }, { busy: 30, total: 20 })).toBe(100);
+    expect(cpuPercentBetween({ busy: 1, total: 10, cpus: '0' }, { busy: 1, total: 10, cpus: '0' })).toBeUndefined();
+    expect(cpuPercentBetween({ busy: 10, total: 10, cpus: '0' }, { busy: 5, total: 20, cpus: '0' })).toBe(0);
+    expect(cpuPercentBetween({ busy: 0, total: 10, cpus: '0' }, { busy: 30, total: 20, cpus: '0' })).toBe(100);
   });
 });
 
