@@ -226,6 +226,7 @@
           timeZone={widgets.timeZone}
           city={widgets.weatherCity}
           savedCity={storedSettings.widgets.weatherCity}
+          side={widgetsPosition !== 'top'}
         />
       </div>
     {:else if services.length > 0}
