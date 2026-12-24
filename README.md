@@ -2,7 +2,7 @@
 
 <img src="apps/web/static/icons/qg-terminal-estacao-192.png" alt="Ícone do QG Console" width="96" height="96">
 
-Painel self-hosted para organizar, acessar e acompanhar os serviços da sua rede local. O projeto prevê painéis personalizáveis com atalhos, status de disponibilidade e widgets como relógio, clima e métricas do servidor.
+Painel self-hosted para organizar, acessar e acompanhar os serviços da sua rede local. O projeto oferece painéis personalizáveis com atalhos, status de disponibilidade e widgets de saúde da rede, relógio e clima.
 
 ## Stack escolhida
 
@@ -34,7 +34,45 @@ docker compose up -d --wait
 
 Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR). O volume `sqlite` dá persistência ao banco.
 
-Para acessar pela rede local, copie `.env.example` para `.env` e defina `QG_BIND_ADDRESS=0.0.0.0`. Ajuste `QG_PORT` se precisar mudar a porta publicada. O painel funciona por qualquer endereço que chegue ao container (`http://localhost:3000`, `http://192.168.0.10:3000`, `http://qg.lan:3000`), sem declarar esse endereço antes.
+Para acessar pela rede local, baixe também o arquivo `.env.example`, copie-o para `.env` e defina `QG_BIND_ADDRESS=0.0.0.0`. Ajuste `QG_PORT` se precisar mudar a porta publicada. O painel funciona por qualquer endereço que chegue ao container (`http://localhost:3000`, `http://192.168.0.10:3000`, `http://qg.lan:3000`), sem declarar esse endereço antes.
+
+### Atualização
+
+Antes de atualizar, guarde uma cópia do banco. O comando grava os arquivos do volume na pasta `backup`:
+
+```sh
+docker compose stop
+[ -e backup ] && echo "A pasta backup já existe: renomeie-a e repita." || docker compose cp web:/data/. ./backup
+```
+
+Cada cópia precisa de uma pasta nova. Copiar por cima de uma antiga pode misturar arquivos das duas, e a restauração voltaria a dados antigos sem avisar.
+
+Baixe o `compose.yaml` da versão nova, ajuste `QG_IMAGE_TAG` no `.env` (se você fixa uma versão) e execute:
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+As migrações do banco rodam quando o container `web` sobe e mantêm os serviços, as preferências e o histórico dos últimos 7 dias. Ao vir de uma versão anterior à `v0.1.0`:
+
+- entre de novo como admin, com a mesma senha;
+- o tema do primeiro painel passa a valer para a aplicação toda, e os grupos de serviços deixam de existir;
+- a variável `QG_ORIGIN` pode sair do `.env`. Se ela apontava para um endereço HTTPS, configure os cabeçalhos do proxy ([Atrás de um proxy](#atrás-de-um-proxy)), ou o login por HTTPS será recusado.
+
+**Voltar à versão anterior.** Uma versão antiga não abre um banco já atualizado: é preciso recuperar a cópia. Restaure o `compose.yaml` anterior e defina `QG_IMAGE_TAG` com a versão anterior (com `latest`, o Compose subiria a versão nova outra vez). Depois, execute:
+
+```sh
+docker compose down
+docker compose run --rm --no-deps --user root -v ./backup:/backup:ro web sh -c '
+  anterior=/data/anterior-$(date +%Y%m%d-%H%M%S)
+  test -f /backup/qg-console.sqlite && mkdir "$anterior" &&
+  mv /data/qg-console.sqlite* "$anterior" &&
+  cp /backup/qg-console.sqlite* /data/ && chown node:node /data/qg-console.sqlite*'
+docker compose up -d --wait
+```
+
+O segundo comando não apaga o banco atual: ele fica no volume, numa pasta `anterior-<data>` para cada restauração. Sem a cópia em `backup`, o comando falha e nada muda.
 
 ### Atrás de um proxy
 
@@ -257,7 +295,7 @@ compose.yaml            Instalação por imagens publicadas
 compose.build.yaml      Sobrescrita para compilar a partir do código local
 ```
 
-O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin; O widget de recursos do servidor (CPU e RAM) fica para uma próxima etapa.
+O endereço `/` abre o primeiro painel (**Homelab** numa instalação nova) no tema **Estação**, com os serviços cadastrados no SQLite. Os botões **Novo painel**, **Editar painel**, **Adicionar serviço** e **Configurações** só aparecem para o admin.
 
 As cores, a tipografia, os espaçamentos principais e os raios do tema ficam como variáveis CSS em `apps/web/src/lib/styles/theme.css`. Os componentes usam esses tokens para tudo o que muda entre temas, então um novo tema começa redefinindo os valores em outro seletor `[data-theme]`.
 

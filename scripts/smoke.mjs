@@ -26,7 +26,8 @@ const unknownPage = await fetch(new URL('/endereco-inexistente', origin));
 assert.equal(unknownPage.status, 404, 'endereço desconhecido responde 404');
 assert.match(await unknownPage.text(), /Este endereço não existe/, '404 genérico não fala em painel removido');
 
-assert.match(html, /<h1[^>]*>Homelab<\/h1>/, 'título do painel');
+// Homelab numa instalação nova; o admin pode ter renomeado o painel.
+assert.match(html, /<h1[^>]*>[^<]+<\/h1>/, 'título do painel');
 assert.match(html, /Seus serviços na rede local/, 'subtítulo do painel');
 assert.doesNotMatch(html, /Bem-vindo ao QG Console!/, 'página de boas-vindas removida');
 
