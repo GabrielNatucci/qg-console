@@ -194,8 +194,7 @@
 
   function remove() {
     if (!edited || !onremove) return;
-    // Num conflito, a confirmação mostra o nome atual, o mesmo que está na grade.
-    const service = conflict ? { ...edited, name: conflict.current.name } : edited;
+    const service = edited;
     const returnFocusTo = opener;
     openerBeforeRemove = opener;
     opener = null;

@@ -114,7 +114,9 @@
   }
 
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
-    removeDialog?.open(service, {
+    // O serviço pode ter sido renomeado em outra aba com a edição aberta: vale o nome da grade.
+    const name = services.find((item) => item.id === service.id)?.name ?? service.name;
+    removeDialog?.open({ ...service, name }, {
       focusAfter: returnFocusTo,
       oncancel: () => editDialog?.resume(),
       onlogin: () => editDialog?.keepDraftForLogin()
