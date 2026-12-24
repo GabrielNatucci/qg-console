@@ -42,8 +42,10 @@ Antes de atualizar, guarde uma cópia do banco. O comando grava os arquivos do v
 
 ```sh
 docker compose stop
-docker compose cp web:/data/. ./backup
+[ -e backup ] && echo "A pasta backup já existe: renomeie-a e repita." || docker compose cp web:/data/. ./backup
 ```
+
+Cada cópia precisa de uma pasta nova. Copiar por cima de uma antiga pode misturar arquivos das duas, e a restauração voltaria a dados antigos sem avisar.
 
 Baixe o `compose.yaml` da versão nova, ajuste `QG_IMAGE_TAG` no `.env` (se você fixa uma versão) e execute:
 
