@@ -90,7 +90,7 @@ describe('Scheduler', () => {
     subject.tick();
     const first = calls[0];
 
-    updateService(database, service.id, { name: 'A', url: 'http://a2.lan' });
+    updateService(database, service.id, service.version, { name: 'A', url: 'http://a2.lan' });
     subject.tick();
     expect(first.options.signal?.aborted).toBe(true);
     first.finish(online);
@@ -108,7 +108,7 @@ describe('Scheduler', () => {
     const service = add('A');
     const subject = scheduler(check);
     subject.tick();
-    updateService(database, service.id, { name: 'A', url: 'http://a.lan', monitoring: false });
+    updateService(database, service.id, service.version, { name: 'A', url: 'http://a.lan', monitoring: false });
     subject.tick();
     expect(calls[0].options.signal?.aborted).toBe(true);
     await flush();
@@ -122,7 +122,7 @@ describe('Scheduler', () => {
   it('resposta atrasada de uma geração antiga não sobrescreve a nova', async () => {
     const service = add('A');
     recordCheck(database, { id: service.id, generation: 0, online: true, latencyMs: 1, checkedAt: 1 });
-    updateService(database, service.id, { name: 'A', url: 'http://a2.lan' });
+    updateService(database, service.id, service.version, { name: 'A', url: 'http://a2.lan' });
     expect(recordCheck(database, { id: service.id, generation: 0, online: false, latencyMs: null, checkedAt: 2 })).toBe(false);
   });
 

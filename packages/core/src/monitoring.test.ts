@@ -114,7 +114,7 @@ describe('recordCheck e invalidação', () => {
     record(service.id, 0, true, 1_000);
     const [inFlight] = listDueChecks(database, 5_000, 1);
 
-    const updated = updateService(database, service.id, { name: 'NAS', url: 'http://nas.lan', ...change });
+    const updated = updateService(database, service.id, service.version, { name: 'NAS', url: 'http://nas.lan', ...change });
     expect(updated).toMatchObject({ checkGeneration: 1, online: null, latencyMs: null, checkedAt: null });
     expect(isCheckCurrent(database, service.id, inFlight.generation)).toBe(false);
     expect(record(service.id, inFlight.generation, true, 6_000)).toBe(false);
@@ -124,14 +124,14 @@ describe('recordCheck e invalidação', () => {
   it('renomear não invalida o resultado', () => {
     const service = add('NAS');
     record(service.id, 0, true, 1_000);
-    const updated = updateService(database, service.id, { name: 'NAS da sala', url: 'http://nas.lan/' });
+    const updated = updateService(database, service.id, service.version, { name: 'NAS da sala', url: 'http://nas.lan/' });
     expect(updated).toMatchObject({ checkGeneration: 0, online: true, checkedAt: 1_000 });
     expect(isCheckCurrent(database, service.id, 0)).toBe(true);
   });
 
   it('editar sem informar as opções mantém as atuais', () => {
     const service = add('NAS', { monitoring: false, ignoreTlsErrors: true });
-    expect(updateService(database, service.id, { name: 'NAS', url: 'http://nas.lan/' })).toMatchObject({
+    expect(updateService(database, service.id, service.version, { name: 'NAS', url: 'http://nas.lan/' })).toMatchObject({
       monitoring: false,
       ignoreTlsErrors: true,
       checkGeneration: 0

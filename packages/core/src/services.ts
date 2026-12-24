@@ -20,6 +20,8 @@ export interface Service {
   ignoreTlsErrors: boolean;
   /** Muda quando URL, monitoramento ou TLS mudam; invalida checagens em andamento. */
   checkGeneration: number;
+  /** Aumenta a cada edição do admin (checagens não contam); detecta edições desatualizadas. */
+  version: number;
   /** Resultado da última checagem; `null` enquanto não houver checagem. */
   online: boolean | null;
   latencyMs: number | null;
@@ -53,6 +55,15 @@ export class ServiceValidationError extends Error {
   constructor(readonly errors: ServiceErrors) {
     super(Object.values(errors).join(' '));
     this.name = 'ServiceValidationError';
+  }
+}
+
+/** Edição recusada: o serviço mudou depois da versão em que ela se baseou. */
+export class ServiceConflictError extends Error {
+  /** `current` é o serviço como está gravado agora. */
+  constructor(readonly current: Service) {
+    super('O serviço foi alterado por outra edição.');
+    this.name = 'ServiceConflictError';
   }
 }
 
@@ -163,6 +174,7 @@ interface ServiceRow {
   monitoring: number;
   ignore_tls_errors: number;
   check_generation: number;
+  version: number;
   online: number | null;
   latency_ms: number | null;
   checked_at: number | null;
@@ -170,7 +182,7 @@ interface ServiceRow {
 }
 
 const SERVICE_COLUMNS =
-  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, online, latency_ms, checked_at, icon';
+  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, version, online, latency_ms, checked_at, icon';
 
 function toService(row: ServiceRow): Service {
   return {
@@ -182,6 +194,7 @@ function toService(row: ServiceRow): Service {
     monitoring: row.monitoring === 1,
     ignoreTlsErrors: row.ignore_tls_errors === 1,
     checkGeneration: row.check_generation,
+    version: row.version,
     online: row.online === null ? null : row.online === 1,
     latencyMs: row.latency_ms,
     checkedAt: row.checked_at,
@@ -229,10 +242,18 @@ const CHECK_INVALIDATED =
  * Altera um serviço. Devolve o serviço atualizado ou `undefined` se ele não
  * existir. Lança `ServiceValidationError` se os campos forem inválidos.
  *
+ * `version` é a versão em que a edição se baseou. Se o serviço já estiver em
+ * outra, nada é gravado e a função lança `ServiceConflictError`.
+ *
  * Mudar a URL, o monitoramento ou a opção de TLS apaga o último resultado e
  * avança a geração, para que respostas de checagens ainda em voo sejam descartadas.
  */
-export function updateService(database: DatabaseSync, id: number, input: ServiceInput): Service | undefined {
+export function updateService(
+  database: DatabaseSync,
+  id: number,
+  version: number,
+  input: ServiceInput
+): Service | undefined {
   const { name, url, monitoring, ignoreTlsErrors, icon } = assertValid(input);
   const row = database
     .prepare(
@@ -242,15 +263,17 @@ export function updateService(database: DatabaseSync, id: number, input: Service
          monitoring = coalesce(:monitoring, monitoring),
          ignore_tls_errors = coalesce(:tls, ignore_tls_errors),
          icon = iif(:setIcon, :icon, icon),
+         version = version + 1,
          check_generation = check_generation + ${CHECK_INVALIDATED},
          online = iif(${CHECK_INVALIDATED}, NULL, online),
          latency_ms = iif(${CHECK_INVALIDATED}, NULL, latency_ms),
          checked_at = iif(${CHECK_INVALIDATED}, NULL, checked_at)
-       WHERE id = :id
+       WHERE id = :id AND version = :version
        RETURNING ${SERVICE_COLUMNS}`
     )
     .get({
       id,
+      version,
       name,
       url,
       monitoring: monitoring === undefined ? null : Number(monitoring),
@@ -258,7 +281,10 @@ export function updateService(database: DatabaseSync, id: number, input: Service
       setIcon: Number(icon !== undefined),
       icon: icon ?? null
     }) as ServiceRow | undefined;
-  return row && toService(row);
+  if (row) return toService(row);
+  const current = getService(database, id);
+  if (current) throw new ServiceConflictError(current);
+  return undefined;
 }
 
 /** Remove um serviço. Devolve `false` se ele já não existia. */

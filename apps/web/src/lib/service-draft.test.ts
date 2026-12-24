@@ -23,10 +23,10 @@ describe('rascunho de serviço', () => {
 
   it('o rascunho mais recente substitui o anterior, de cadastro ou de edição', () => {
     saveServiceDraft({ values: { name: 'Novo', url: 'http://novo.lan', monitoring: true, ignoreTlsErrors: false, icon: '' } });
-    saveServiceDraft({ values: { name: 'Editado', url: 'http://x.lan', monitoring: true, ignoreTlsErrors: false, icon: '' }, service: { id: 3, name: 'X' } });
+    saveServiceDraft({ values: { name: 'Editado', url: 'http://x.lan', monitoring: true, ignoreTlsErrors: false, icon: '' }, service: { id: 3, name: 'X', version: 4 } });
     expect(takeServiceDraft()).toEqual({
       values: { name: 'Editado', url: 'http://x.lan', monitoring: true, ignoreTlsErrors: false, icon: '' },
-      service: { id: 3, name: 'X' }
+      service: { id: 3, name: 'X', version: 4 }
     });
     expect(takeServiceDraft()).toBeUndefined();
   });
@@ -36,6 +36,14 @@ describe('rascunho de serviço', () => {
     expect(takeServiceDraft()).toEqual({
       values: { name: 'NAS', url: 'http://nas.lan', monitoring: true, ignoreTlsErrors: false, icon: '' }
     });
+  });
+
+  it('rascunho de edição antigo, sem a versão, usa uma que sempre dá conflito', () => {
+    sessionStorage.setItem(
+      'qg:draft:service',
+      JSON.stringify({ values: { name: 'NAS', url: 'http://nas.lan' }, service: { id: 3, name: 'NAS' } })
+    );
+    expect(takeServiceDraft()?.service).toEqual({ id: 3, name: 'NAS', version: 0 });
   });
 
   it('guarda o ícone', () => {

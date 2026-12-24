@@ -37,6 +37,8 @@ export interface ServiceView {
   checkedAt: number | null;
   monitoring: boolean;
   ignoreTlsErrors: boolean;
+  /** Versão da configuração, enviada na edição para detectar conflitos. */
+  version: number;
   /** Chave do ícone no catálogo; `null` usa o ícone padrão. */
   icon: string | null;
 }
@@ -65,4 +67,11 @@ export interface ServiceFormErrors {
 export interface EditedService {
   id: number;
   name: string;
+  /** Versão em que a edição se baseia. */
+  version: number;
+}
+
+/** Serviço como está gravado, devolvido quando uma edição desatualizada é recusada. */
+export interface CurrentService extends ServiceFormValues {
+  version: number;
 }

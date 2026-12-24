@@ -8,6 +8,7 @@ import {
   getDatabase,
   getService,
   renameDashboard,
+  ServiceConflictError,
   updateDashboardAppearance,
   updateDashboardLayout,
   updateDashboardWidgets,
@@ -19,7 +20,14 @@ import {
   validateWidgetsInput
 } from '@qg/core';
 import { fail } from '@sveltejs/kit';
-import { formId, formText, loadDashboard, parseDashboardId, serviceFormValues } from '$lib/server/services';
+import {
+  formInteger,
+  formText,
+  loadDashboard,
+  parseDashboardId,
+  serviceFormValues,
+  toCurrentService
+} from '$lib/server/services';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Id do painel da rota (o matcher `integer` já garante o formato). */
@@ -60,7 +68,7 @@ export const actions: Actions = {
     if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para editar serviços.' } });
 
     const data = await request.formData();
-    const id = formId(data);
+    const id = formInteger(data, 'id');
     const values = serviceFormValues(data);
     if (id === undefined) return fail(400, { values, errors: { form: 'Serviço inválido.' } });
 
@@ -69,15 +77,25 @@ export const actions: Actions = {
 
     // Um serviço de outro painel não é editado por esta rota.
     if (!serviceInDashboard(id, routeDashboardId(params))) return fail(404, { values, errors: { form: notFound } });
-    const service = updateService(getDatabase(), id, result.value);
-    if (!service) return fail(404, { values, errors: { form: notFound } });
-    return { saved: service.id };
+    // Sem a versão não dá para saber em que estado a edição se baseou (por exemplo,
+    // uma página aberta antes da atualização do QG Console): nada é gravado.
+    // A versão 0 vem de um rascunho antigo e sempre dá conflito.
+    const version = formInteger(data, 'version', 0);
+    if (version === undefined) return fail(400, { values, errors: { form: missingVersion } });
+    try {
+      const service = updateService(getDatabase(), id, version, result.value);
+      if (!service) return fail(404, { values, errors: { form: notFound } });
+      return { saved: service.id };
+    } catch (cause) {
+      if (!(cause instanceof ServiceConflictError)) throw cause;
+      return fail(409, { values, errors: { form: conflict }, current: toCurrentService(cause.current) });
+    }
   },
 
   deleteService: async ({ request, locals, params }) => {
     if (!locals.admin) return fail(401, { errors: { form: 'Entre como admin para remover serviços.' } });
 
-    const id = formId(await request.formData());
+    const id = formInteger(await request.formData(), 'id');
     if (id === undefined) return fail(400, { errors: { form: 'Serviço inválido.' } });
     // Remover um serviço que já não existe deixa a grade no estado pedido: não é erro.
     // Um serviço de outro painel não é removido por esta rota.
@@ -186,4 +204,6 @@ export const actions: Actions = {
   }
 };
 
+const conflict = 'Este serviço foi alterado em outra aba ou dispositivo. Suas mudanças não foram salvas.';
+const missingVersion = 'Esta página está desatualizada. Recarregue-a e edite o serviço de novo.';
 const notFound = 'Este serviço não existe mais. Ele pode ter sido removido em outra aba.';

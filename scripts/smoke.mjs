@@ -262,7 +262,7 @@ if (adminPassword) {
   assert.equal(invalidEdit.result.status, 400, 'edição com URL ftp:// é recusada');
 
   const editedName = `${serviceName} editado`;
-  const edited = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/' });
+  const edited = await action(`${home}?/updateService`, cookie, { id, version: '1', name: editedName, url: 'https://smoke.invalid:8443/' });
   assert.equal(edited.result.type, 'success', 'edição de serviço válida');
   const afterEdit = parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName);
   assert.ok(afterEdit, 'cartão mostra o nome editado');
@@ -270,12 +270,23 @@ if (adminPassword) {
   assert.equal(afterEdit.icon, 'default', 'serviço sem ícone usa o ícone padrão');
   assert.equal(afterEdit.hasGroup, false, 'cartão não mostra grupo');
 
+  // Uma edição aberta antes da anterior (versão 1) é recusada e não desfaz nada.
+  const staleEdit = await action(`${home}?/updateService`, cookie, { id, version: '1', name: serviceName, url: 'http://smoke.invalid/' });
+  assert.equal(staleEdit.result.status, 409, 'edição desatualizada é recusada');
+  assert.match(staleEdit.result.data, /Este serviço foi alterado em outra aba/, 'edição desatualizada: aviso de conflito');
+  assert.equal(
+    parseCards(await (await fetch(origin)).text()).find((item) => item.name === editedName)?.url,
+    'https://smoke.invalid:8443/',
+    'edição desatualizada não sobrescreve o serviço'
+  );
+
   // Ícones: persistem e aparecem no cartão. Os grupos foram removidos: um campo
   // `group` enviado por um formulário antigo é ignorado, e a grade não tem filtro.
   const badIcon = await action(`${home}?/updateService`, cookie, { id, name: editedName, url: 'https://smoke.invalid:8443/', icon: 'nao-existe' });
   assert.equal(badIcon.result.status, 400, 'ícone fora do catálogo é recusado');
   const withIcon = await action(`${home}?/updateService`, cookie, {
     id,
+    version: '2',
     name: editedName,
     url: 'https://smoke.invalid:8443/',
     group: 'Smoke grupo',
