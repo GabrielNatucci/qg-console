@@ -300,7 +300,7 @@ if (adminPassword) {
     assert.equal(otherCreated.result.type, 'success', `cadastro por ${base}`);
     const otherFlat = JSON.parse(otherCreated.result.data);
     const otherId = String(otherFlat[otherFlat[0].saved]);
-    const otherEdited = await action(`${home}?/updateService`, otherCookie, { ...otherFields, id: otherId, name: `${otherName} editado` }, base);
+    const otherEdited = await action(`${home}?/updateService`, otherCookie, { ...otherFields, id: otherId, version: '1', name: `${otherName} editado` }, base);
     assert.equal(otherEdited.result.type, 'success', `edição por ${base}`);
     assert.ok(
       parseCards(await (await fetch(origin)).text()).some((item) => item.name === `${otherName} editado`),
