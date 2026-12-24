@@ -114,8 +114,14 @@
     );
   }
 
+  // Último nome de cada serviço visto na grade, para a confirmação de um serviço que já saiu dela.
+  const lastNames = new Map<number, string>();
+  $effect(() => {
+    for (const service of services) lastNames.set(service.id, service.name);
+  });
+
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
-    removeDialog?.open(service, {
+    removeDialog?.open({ ...service, name: lastNames.get(service.id) ?? service.name }, {
       focusAfter: returnFocusTo,
       oncancel: () => editDialog?.resume(),
       onlogin: () => editDialog?.keepDraftForLogin()
