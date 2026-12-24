@@ -63,13 +63,14 @@ As migrações do banco rodam quando o container `web` sobe e mantêm os serviç
 ```sh
 docker compose down
 docker compose run --rm --no-deps --user root -v ./backup:/backup:ro web sh -c '
-  test -f /backup/qg-console.sqlite && mkdir -p /data/anterior &&
-  mv /data/qg-console.sqlite* /data/anterior/ &&
+  anterior=/data/anterior-$(date +%Y%m%d-%H%M%S)
+  test -f /backup/qg-console.sqlite && mkdir "$anterior" &&
+  mv /data/qg-console.sqlite* "$anterior" &&
   cp /backup/qg-console.sqlite* /data/ && chown node:node /data/qg-console.sqlite*'
 docker compose up -d --wait
 ```
 
-O segundo comando não apaga o banco atual: ele fica na pasta `anterior` do volume, até a próxima restauração. Sem a cópia em `backup`, o comando falha e nada muda.
+O segundo comando não apaga o banco atual: ele fica no volume, numa pasta `anterior-<data>` para cada restauração. Sem a cópia em `backup`, o comando falha e nada muda.
 
 ### Atrás de um proxy
 
