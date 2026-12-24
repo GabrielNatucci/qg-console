@@ -34,7 +34,39 @@ docker compose up -d --wait
 
 Acesse **http://localhost:3000**. O Compose baixa as imagens da aplicação e do worker no GitHub Container Registry (GHCR). O volume `sqlite` dá persistência ao banco.
 
-Para acessar pela rede local, copie `.env.example` para `.env`, defina `QG_BIND_ADDRESS=0.0.0.0` e ajuste `QG_ORIGIN` para o endereço completo que será aberto no navegador, incluindo esquema e porta. Ajuste `QG_PORT` se precisar mudar a porta publicada.
+Para acessar pela rede local, copie `.env.example` para `.env` e defina `QG_BIND_ADDRESS=0.0.0.0`. Ajuste `QG_PORT` se precisar mudar a porta publicada. O painel funciona por qualquer endereço que chegue ao container (`http://localhost:3000`, `http://192.168.0.10:3000`, `http://qg.lan:3000`), sem declarar esse endereço antes.
+
+### Atrás de um proxy
+
+O container responde só em HTTP. Para abrir o painel por HTTPS, use um proxy reverso (Caddy, nginx, Traefik) e diga no `.env` em quais cabeçalhos ele informa o protocolo e o host abertos no navegador:
+
+```sh
+QG_PROTOCOL_HEADER=x-forwarded-proto
+QG_HOST_HEADER=x-forwarded-host
+```
+
+Depois, aplique com `docker compose up -d --wait`. Sem `QG_PROTOCOL_HEADER`, o painel considera que o acesso é por HTTP e recusa o login feito pelo endereço HTTPS. `QG_HOST_HEADER` é opcional: só é necessária quando o proxy troca o cabeçalho `Host`.
+
+O Caddy e o Traefik já enviam os dois cabeçalhos. Exemplo com o Caddy no próprio host do Docker (`Caddyfile`):
+
+```text
+qg.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+No nginx, envie os cabeçalhos no bloco `location`. Use `$http_host`, que mantém a porta quando ela não é a padrão:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Defina essas variáveis só quando houver um proxy que sempre preencha os cabeçalhos: o painel passa a confiar neles. O acesso direto pela porta, sem os cabeçalhos, continua funcionando por HTTP.
 
 ## Acesso de administrador
 
@@ -57,7 +89,7 @@ A senha fica no SQLite apenas como hash (scrypt). Depois que o admin existe, `QG
 docker compose exec web node packages/core/dist/cli/reset-admin-password.js
 ```
 
-**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que só é marcado como `Secure` quando `QG_ORIGIN` usa HTTPS. Toda escrita precisa vir da mesma origem definida em `QG_ORIGIN`, como proteção contra CSRF: abra o painel exatamente por esse endereço. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada.
+**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que é marcado como `Secure` quando o painel é aberto por HTTPS ([atrás de um proxy](#atrás-de-um-proxy)). Cada endereço tem a própria sessão: entrar por `http://localhost:3000` não abre a sessão em `http://192.168.0.10:3000`. Como proteção contra CSRF, toda escrita precisa trazer um `Origin` igual ao endereço em que o painel foi aberto (esquema, host e porta); escritas vindas de outro site, ou sem `Origin`, são recusadas. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada. Atrás de um proxy, todos os acessos contam como um único cliente.
 
 ## Serviços
 
@@ -204,11 +236,13 @@ docker compose -f compose.yaml -f compose.build.yaml up --build --wait
 node scripts/smoke.mjs
 ```
 
+O smoke usa `http://localhost:<QG_PORT>` (porta 3000 por padrão) e repete o login e a escrita por `127.0.0.1`. Para testar outro endereço, defina `QG_URL`. Com `QG_PROTOCOL_HEADER` e `QG_HOST_HEADER` definidas na stack e no smoke, ele também simula o acesso atrás de um proxy HTTPS.
+
 ## Estrutura
 
 ```text
 apps/
-  web/                  Aplicação SvelteKit e rotas HTTP
+  web/                  Aplicação SvelteKit e rotas HTTP (`server/` é a entrada do container)
   worker/               Processo Node.js para as checagens
 packages/
   core/
