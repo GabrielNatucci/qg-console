@@ -129,8 +129,9 @@ export const actions: Actions = {
     const dashboardId = routeDashboardId(params);
     const dashboard = getDashboard(database, dashboardId);
 
-    // Widgets são opcionais no envio. Com "Saúde da rede", o fuso e a cidade
-    // (campos ocultos nesse caso) ficam como estavam.
+    // Widgets são opcionais no envio. Com "Saúde da rede", o fuso, a cidade e a
+    // posição (campos ocultos nesse caso) ficam como estavam; sem o campo de
+    // posição, também.
     let widgets = dashboard?.widgets;
     let widgetErrors = {};
     if (data.has('widgets') && dashboard) {
@@ -139,7 +140,8 @@ export const actions: Actions = {
       const checked = validateWidgetsInput({
         content,
         timeZone: clock ? formText(data, 'timeZone') : dashboard.widgets.timeZone,
-        weatherCity: clock ? formText(data, 'weatherCity') : dashboard.widgets.weatherCity
+        weatherCity: clock ? formText(data, 'weatherCity') : dashboard.widgets.weatherCity,
+        position: clock && data.has('widgetsPosition') ? formText(data, 'widgetsPosition') : dashboard.widgets.position
       });
       if (checked.ok) widgets = checked.value;
       else widgetErrors = checked.errors;

@@ -3,12 +3,14 @@ import { CARD_SHAPES, THEMES, type CardShape, type DashboardAppearance, type The
 import {
   MAX_WEATHER_CITY_LENGTH,
   WIDGET_CONTENTS,
+  WIDGET_POSITIONS,
   type DashboardWidgets,
-  type WidgetContent
+  type WidgetContent,
+  type WidgetPosition
 } from '@qg/core/widgets';
 
-export type { CardShape, DashboardAppearance, DashboardWidgets, Theme, WidgetContent };
-export { MAX_WEATHER_CITY_LENGTH, WIDGET_CONTENTS };
+export type { CardShape, DashboardAppearance, DashboardWidgets, Theme, WidgetContent, WidgetPosition };
+export { MAX_WEATHER_CITY_LENGTH, WIDGET_CONTENTS, WIDGET_POSITIONS };
 
 /** Tudo o que o modal Configurações edita. */
 export interface DashboardSettings {
@@ -19,6 +21,12 @@ export interface DashboardSettings {
 export const WIDGET_CONTENT_LABELS: Record<WidgetContent, string> = {
   health: 'Saúde da rede',
   'clock-weather': 'Relógio e clima'
+};
+
+export const WIDGET_POSITION_LABELS: Record<WidgetPosition, string> = {
+  top: 'Topo',
+  left: 'Esquerda',
+  right: 'Direita'
 };
 
 /** Temas do modal Configurações, com as cores da amostra (fundo do cartão e destaque). */
@@ -43,5 +51,6 @@ export interface AppearanceFormErrors {
   content?: string;
   timeZone?: string;
   weatherCity?: string;
+  position?: string;
   form?: string;
 }

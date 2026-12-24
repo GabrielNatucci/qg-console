@@ -105,7 +105,7 @@ Com a sessão de admin aberta, o botão de engrenagem (**Configurações**) abre
 
 - **Tema:** **Estação** (padrão, claro e azul), **Obsidiana** (escuro e lilás), **Maré** (escuro e verde-água) ou **Âmbar** (claro e terroso). Trocar o tema em qualquer painel muda todos os painéis, o login e as páginas de erro, incluindo a marca QG Terminal da barra e o ícone da aba, que usam a variante do tema;
 - **Formato dos cartões:** **Retangulares** (padrão) ou **Quadrados**. Os quadrados ocupam quantas colunas couberem na largura e mostram nome e endereço em uma linha cada (cortados com reticências; o texto inteiro aparece ao passar o mouse); a opção **Colunas** do Editar painel vale para os retangulares.
-- **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, a faixa acima da grade. Com **Relógio e clima**, aparecem os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
+- **Conteúdo dos widgets:** **Saúde da rede** (padrão) ou **Relógio e clima**, o bloco de widgets do painel. Com **Relógio e clima**, aparecem a **Posição dos widgets** (veja abaixo) e os campos **Fuso horário** (lista de fusos IANA, padrão `America/Sao_Paulo`) e **Cidade do clima** (padrão São Paulo). Ao voltar para Saúde da rede, o fuso e a cidade ficam guardados.
 
 O painel mostra a prévia enquanto você escolhe; **Salvar configurações** grava as escolhas no SQLite, e **Cancelar**, **×** ou **Esc** descartam. O servidor já entrega cada página com o tema da aplicação (sem piscar no tema padrão), e outras abas abertas passam ao tema novo na próxima atualização do painel (até 10 s). Ao atualizar de uma versão com tema por painel, a aplicação fica com o tema do primeiro painel.
 
@@ -164,10 +164,12 @@ A faixa só aparece quando o painel tem serviços.
 
 ## Relógio e clima
 
-Com **Relógio e clima** escolhido em Configurações, a faixa acima da grade mostra:
+Com **Relógio e clima** escolhido em Configurações, o bloco de widgets mostra:
 
 - **Hora local:** hora (HH:MM) e data por extenso em pt-BR, no fuso configurado no painel (e não no fuso do navegador). O relógio roda no navegador e não depende de rede.
 - **Clima em <cidade>:** temperatura, condição (códigos WMO traduzidos), máxima e mínima do dia, vento (km/h) e umidade, do [Open-Meteo](https://open-meteo.com/), sem chave de API. A cidade é procurada pelo nome no geocoding do Open-Meteo; para cidades com o mesmo nome, use `Cidade, Estado` ou `Cidade, País` (por exemplo, `Valinhos, São Paulo`).
+
+**Posição dos widgets.** Em Configurações, escolha onde o bloco Relógio e clima aparece, por painel: **Topo** (padrão, uma faixa acima da grade), **Esquerda** ou **Direita** (uma coluna estreita ao lado da grade, com cartões retangulares ou quadrados). Em telas com menos de 960 px, o bloco fica sempre acima da grade. A escolha é gravada no SQLite junto com as outras configurações; ao voltar para Saúde da rede, que fica sempre no topo, a posição fica guardada.
 
 Quem consulta o Open-Meteo é o servidor (`GET /api/weather?dashboard=<id>`), com cache em memória: a cidade encontrada fica guardada por um dia, a previsão por 15 minutos e uma falha por 1 minuto. Buscas simultâneas da mesma cidade são compartilhadas. O navegador busca o clima depois de abrir o painel e atualiza a cada 10 minutos. Por isso, **sem internet o painel abre normalmente, o relógio funciona e o clima mostra um aviso discreto** ("Clima indisponível no momento" ou "Cidade não encontrada"), tentando de novo a cada 2 minutos. O container `web` precisa de acesso de saída a `geocoding-api.open-meteo.com` e `api.open-meteo.com` para o clima funcionar.
 

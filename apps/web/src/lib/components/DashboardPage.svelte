@@ -75,6 +75,8 @@
   const settings = $derived(settingsPreview ?? storedSettings);
   const appearance = $derived(settings.appearance);
   const widgets = $derived(settings.widgets);
+  // Relógio e clima pode ficar ao lado da grade; Saúde da rede fica sempre no topo.
+  const widgetsPosition = $derived(widgets.content === 'clock-weather' ? widgets.position : 'top');
 
   // O painel impõe o tema da prévia ou o que chegou pelo polling (troca feita em
   // outra aba). Ao sair do painel, a página seguinte volta ao tema do layout, lido
@@ -211,52 +213,62 @@
     <p class="page__subtitle">Seus serviços na rede local</p>
   </header>
 
-  {#if widgets.content === 'clock-weather'}
-    <ClockWeather
-      dashboardId={data.dashboard.id}
-      timeZone={widgets.timeZone}
-      city={widgets.weatherCity}
-      savedCity={storedSettings.widgets.weatherCity}
-    />
-  {:else if services.length > 0}
-    <NetworkHealth {services} {availability} />
-  {/if}
-
-  <section aria-labelledby="services-heading">
-    <h2 id="services-heading" class="visually-hidden">Serviços</h2>
-    {#if services.length > 0}
-      <ul
-        class="services"
-        class:services--compact={layout.density === 'compact'}
-        class:services--square={appearance.cardShape === 'square'}
-        data-card-shape={appearance.cardShape}
-        role="list"
-        style:--qg-grid-columns={layout.columns}
-        data-columns={layout.columns}
-        data-density={layout.density}
-      >
-        {#each services as service (service.id)}
-          <li>
-            <ServiceCard {service} shape={appearance.cardShape} onedit={data.admin ? openEditDialog : undefined} />
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <div class="empty">
-        <p class="empty__title">Nenhum serviço cadastrado</p>
-        {#if data.admin}
-          <p class="empty__text">Cadastre o primeiro serviço para criar um atalho na grade.</p>
-          <button type="button" class="empty__action" onclick={openAddDialog}>
-            <span aria-hidden="true">＋</span> Adicionar serviço
-          </button>
-        {:else}
-          <p class="empty__text">
-            <a href={loginHref}>Entre como admin</a> para cadastrar o primeiro serviço.
-          </p>
-        {/if}
+  <div
+    class="page__body"
+    class:page__body--left={widgetsPosition === 'left'}
+    class:page__body--right={widgetsPosition === 'right'}
+    data-widgets-position={widgetsPosition}
+  >
+    {#if widgets.content === 'clock-weather'}
+      <div class="page__widgets">
+        <ClockWeather
+          dashboardId={data.dashboard.id}
+          timeZone={widgets.timeZone}
+          city={widgets.weatherCity}
+          savedCity={storedSettings.widgets.weatherCity}
+          side={widgetsPosition !== 'top'}
+        />
       </div>
+    {:else if services.length > 0}
+      <NetworkHealth {services} {availability} />
     {/if}
-  </section>
+
+    <section class="page__services" aria-labelledby="services-heading">
+      <h2 id="services-heading" class="visually-hidden">Serviços</h2>
+      {#if services.length > 0}
+        <ul
+          class="services"
+          class:services--compact={layout.density === 'compact'}
+          class:services--square={appearance.cardShape === 'square'}
+          data-card-shape={appearance.cardShape}
+          role="list"
+          style:--qg-grid-columns={layout.columns}
+          data-columns={layout.columns}
+          data-density={layout.density}
+        >
+          {#each services as service (service.id)}
+            <li>
+              <ServiceCard {service} shape={appearance.cardShape} onedit={data.admin ? openEditDialog : undefined} />
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="empty">
+          <p class="empty__title">Nenhum serviço cadastrado</p>
+          {#if data.admin}
+            <p class="empty__text">Cadastre o primeiro serviço para criar um atalho na grade.</p>
+            <button type="button" class="empty__action" onclick={openAddDialog}>
+              <span aria-hidden="true">＋</span> Adicionar serviço
+            </button>
+          {:else}
+            <p class="empty__text">
+              <a href={loginHref}>Entre como admin</a> para cadastrar o primeiro serviço.
+            </p>
+          {/if}
+        </div>
+      {/if}
+    </section>
+  </div>
 </main>
 
 {#if data.admin}
@@ -325,6 +337,39 @@
 
   .page__header {
     margin-bottom: var(--qg-space-6);
+  }
+
+  /*
+   * Widgets à esquerda ou à direita: uma coluna estreita ao lado da grade. Em
+   * telas estreitas, o bloco fica acima da grade, como no Topo.
+   */
+  @media (min-width: 60rem) {
+    .page__body--left,
+    .page__body--right {
+      display: grid;
+      grid-template-columns: 19rem minmax(0, 1fr);
+      align-items: start;
+      column-gap: 1.625rem;
+    }
+
+    .page__body--right {
+      grid-template-columns: minmax(0, 1fr) 19rem;
+    }
+
+    .page__body--right .page__widgets {
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    .page__body--left :global(.widgets),
+    .page__body--right :global(.widgets) {
+      margin-bottom: 0;
+      padding: 1.125rem 1.25rem 1.25rem;
+    }
+  }
+
+  .page__services {
+    min-width: 0;
   }
 
   .page__title {

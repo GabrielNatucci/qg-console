@@ -10,9 +10,14 @@
     city: string;
     /** Cidade salva no painel: é a que o servidor consulta. */
     savedCity: string;
+    /**
+     * O bloco fica numa coluna ao lado da grade (widgets à esquerda ou à direita).
+     * Só vale em telas largas: nas estreitas, ele volta para cima da grade.
+     */
+    side?: boolean;
   }
 
-  let { dashboardId, timeZone, city, savedCity }: Props = $props();
+  let { dashboardId, timeZone, city, savedCity, side = false }: Props = $props();
 
   /** Previsão nova a cada 10 minutos (o servidor guarda 15 em cache). */
   const REFRESH_MS = 10 * 60_000;
@@ -89,7 +94,7 @@
   const icon = $derived(report ? ICONS[report.kind === 'clear' && !report.isDay ? 'night' : report.kind] : '');
 </script>
 
-<section class="widgets" aria-label="Relógio e clima" data-widgets="clock-weather">
+<section class="widgets" class:widgets--side={side} aria-label="Relógio e clima" data-widgets="clock-weather">
   <div class="widget widget--clock">
     <h2 class="widget__title">Hora local</h2>
     <p class="clock__time" data-time-zone={timeZone}>
@@ -316,6 +321,75 @@
 
     .weather__temperature {
       font-size: 2.75rem;
+    }
+  }
+
+  /*
+   * Coluna ao lado da grade (a partir de 60rem, a largura em que o painel põe o
+   * bloco ao lado): como nas telas "Widgets à esquerda/direita", relógio e clima
+   * um embaixo do outro, e ícone, temperatura e máxima/mínima numa linha, com a
+   * condição embaixo. Abaixo de 60rem o bloco volta para cima da grade e fica
+   * igual ao Topo.
+   */
+  @media (min-width: 60rem) {
+    .widgets--side {
+      flex-direction: column;
+    }
+
+    .widgets--side .widgets__divider {
+      width: auto;
+      height: 1px;
+    }
+
+    .widgets--side .widget--weather {
+      flex-basis: auto;
+    }
+
+    .widgets--side .clock__time {
+      font-size: 4.125rem;
+    }
+
+    .widgets--side .clock__date {
+      font-size: 0.8125rem;
+    }
+
+    .widgets--side .weather {
+      gap: var(--qg-space-3);
+    }
+
+    /* A máxima/mínima não quebra: se não couber ao lado da temperatura, desce inteira. */
+    .widgets--side .weather__now {
+      gap: 0.25rem 0.5rem;
+    }
+
+    .widgets--side .weather__icon {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+
+    .widgets--side .weather__temperature {
+      font-size: 2.75rem;
+    }
+
+    .widgets--side .weather__summary {
+      display: contents;
+    }
+
+    .widgets--side .weather__condition {
+      flex-basis: 100%;
+      order: 1;
+      font-size: var(--qg-text-base);
+    }
+
+    .widgets--side .weather__range {
+      margin-top: 0;
+      font-size: 0.8125rem;
+      white-space: nowrap;
+    }
+
+    .widgets--side .weather__details {
+      gap: var(--qg-space-2) 1.5rem;
+      font-size: 0.8125rem;
     }
   }
 </style>
