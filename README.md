@@ -52,14 +52,14 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-As migrações do banco rodam quando o container `web` sobe e mantêm os serviços, as preferências e o histórico dos últimos 7 dias. O `.env` continua valendo. Ao vir de uma versão anterior à `v0.1.0`, é preciso entrar de novo como admin, com a mesma senha.
+As migrações do banco rodam quando o container `web` sobe e mantêm os serviços, as preferências e o histórico dos últimos 7 dias. Ao vir de uma versão anterior à `v0.1.0`, entre de novo como admin, com a mesma senha. A variável `QG_ORIGIN` deixou de existir e pode sair do `.env`; se ela apontava para um endereço HTTPS, configure os cabeçalhos do proxy ([Atrás de um proxy](#atrás-de-um-proxy)), ou o login por HTTPS será recusado.
 
-Uma versão antiga não abre um banco já atualizado. Para voltar, restaure o `compose.yaml` e a `QG_IMAGE_TAG` anteriores e recupere a cópia. **O segundo comando substitui o banco atual pelo da pasta `backup`:**
+Uma versão antiga não abre um banco já atualizado. Para voltar, restaure o `compose.yaml` e a `QG_IMAGE_TAG` anteriores e recupere a cópia. **O segundo comando substitui o banco atual pelo da pasta `backup`** (sem o arquivo `qg-console.sqlite` nela, o comando falha e não apaga nada):
 
 ```sh
 docker compose down
 docker compose run --rm --no-deps --user root -v ./backup:/backup:ro web \
-  sh -c 'rm -f /data/* && cp /backup/* /data/ && chown node:node /data/*'
+  sh -c 'test -s /backup/qg-console.sqlite && rm -f /data/* && cp /backup/* /data/ && chown node:node /data/*'
 docker compose up -d --wait
 ```
 
