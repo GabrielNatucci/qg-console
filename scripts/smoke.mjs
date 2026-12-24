@@ -240,8 +240,8 @@ if (panelProtocol === 'http:' && !protocolHeader) {
   assert.equal((await post('/login', { headers: proxyHeaders })).status, 403, 'cabeçalho de proxy não configurado é ignorado');
 }
 
-/** Cookie de sessão de uma resposta; em HTTPS ele tem o prefixo `__Host-`. */
-const sessionCookieOf = (response) => response.headers.getSetCookie().find((c) => /^(__Host-)?qg_session=/.test(c));
+/** Cookie de sessão de uma resposta; o nome depende do esquema (HTTP ou HTTPS). */
+const sessionCookieOf = (response) => response.headers.getSetCookie().find((c) => /^(__Host-qg_session|qg_session_http)=/.test(c));
 
 const adminPassword = process.env.QG_ADMIN_PASSWORD;
 if (adminPassword) {

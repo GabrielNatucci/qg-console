@@ -1,12 +1,14 @@
 import type { Cookies } from '@sveltejs/kit';
 
-export const SESSION_COOKIE = 'qg_session';
+export const SESSION_COOKIE = 'qg_session_http';
 export const SECURE_SESSION_COOKIE = '__Host-qg_session';
 
 /**
  * Cookies não são separados por esquema nem por porta, e o navegador não deixa uma
  * página HTTP substituir um cookie `Secure`. Com nomes diferentes, dá para entrar por
  * `https://qg.lan` (proxy) e por `http://qg.lan:3000` (direto) no mesmo navegador.
+ * O nome `qg_session`, de versões anteriores, não pode voltar: ele pode ter ficado no
+ * navegador como `Secure`, e aí o login por HTTP não conseguiria gravar o cookie.
  */
 export function sessionCookieName(url: URL) {
   return url.protocol === 'https:' ? SECURE_SESSION_COOKIE : SESSION_COOKIE;

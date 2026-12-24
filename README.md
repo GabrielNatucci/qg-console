@@ -66,7 +66,7 @@ location / {
 }
 ```
 
-Defina essas variáveis só quando houver um proxy que sempre preencha os cabeçalhos: o painel passa a confiar neles. O acesso direto pela porta, sem os cabeçalhos, continua funcionando por HTTP.
+Defina essas variáveis só quando houver um proxy que sempre preencha os cabeçalhos: o painel passa a confiar neles. Com proxies em cadeia, vale o primeiro valor da lista; por isso, o proxy que recebe o navegador precisa sobrescrever os cabeçalhos (como no exemplo do nginx), e não acrescentar valores aos que o cliente enviou. O acesso direto pela porta, sem os cabeçalhos, continua funcionando por HTTP.
 
 ## Acesso de administrador
 
@@ -89,7 +89,7 @@ A senha fica no SQLite apenas como hash (scrypt). Depois que o admin existe, `QG
 docker compose exec web node packages/core/dist/cli/reset-admin-password.js
 ```
 
-**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que é marcado como `Secure` quando o painel é aberto por HTTPS ([atrás de um proxy](#atrás-de-um-proxy)). Cada endereço tem a própria sessão: entrar por `http://localhost:3000` não abre a sessão em `http://192.168.0.10:3000`. Como proteção contra CSRF, toda escrita precisa trazer um `Origin` igual ao endereço em que o painel foi aberto (esquema, host e porta); escritas vindas de outro site, ou sem `Origin`, são recusadas. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada. Atrás de um proxy, todos os acessos contam como um único cliente.
+**Sessões e segurança.** A sessão dura 30 dias e fica num cookie `HttpOnly` e `SameSite=Lax`, que é marcado como `Secure` quando o painel é aberto por HTTPS ([atrás de um proxy](#atrás-de-um-proxy)). A sessão vale para o host em que você entrou, em qualquer porta, e é separada entre HTTP e HTTPS: entrar por `http://localhost:3000` não abre a sessão em `http://192.168.0.10:3000`. Como proteção contra CSRF, toda escrita precisa trazer um `Origin` igual ao endereço em que o painel foi aberto (esquema, host e porta); escritas vindas de outro site, ou sem `Origin`, são recusadas. Depois de 5 senhas erradas seguidas (com menos de 15 minutos entre uma e outra), o mesmo cliente fica bloqueado por 15 minutos contados da última tentativa errada. Atrás de um proxy, todos os acessos contam como um único cliente.
 
 ## Serviços
 

@@ -112,6 +112,10 @@ describe('handle', () => {
     expect(cookies.jar.has(SESSION_COOKIE)).toBe(false);
   });
 
+  it('não usa o nome de cookie antigo, que pode ter ficado como Secure no navegador', () => {
+    expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).not.toContain('qg_session');
+  });
+
   it('separa a sessão de HTTPS da de HTTP no mesmo host', async () => {
     const { token } = createSession(getDatabase());
     const jar = { [SECURE_SESSION_COOKIE]: token, [SESSION_COOKIE]: 'token-invalido' };
