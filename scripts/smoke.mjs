@@ -228,7 +228,8 @@ for (const contentType of ['application/x-www-form-urlencoded', 'application/jso
 
 // Atrás de um proxy: com QG_PROTOCOL_HEADER e QG_HOST_HEADER iguais aos da stack, o smoke
 // se passa pelo proxy HTTPS. Sem elas, os mesmos cabeçalhos precisam ser ignorados.
-const protocolHeader = process.env.QG_PROTOCOL_HEADER;
+// Se QG_URL já é HTTPS, há um proxy de verdade no caminho e a simulação não se aplica.
+const protocolHeader = panelProtocol === 'http:' ? process.env.QG_PROTOCOL_HEADER : undefined;
 const hostHeader = process.env.QG_HOST_HEADER;
 const proxyHost = hostHeader ? 'qg.example' : panelHost;
 const proxyHeaders = {
