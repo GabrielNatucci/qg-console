@@ -139,7 +139,7 @@ Cada serviço é um atalho na grade do painel. Com a sessão de admin aberta, us
 
 O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha com **Esc**, com **Cancelar** ou com o **×**, e o foco volta ao botão que o abriu. Se a sessão expirar antes de salvar, o que foi digitado fica guardado na aba e o modal reabre preenchido depois de entrar de novo.
 
-Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
+Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade. Ela mostra o nome atual do serviço, mesmo que ele tenha acabado de mudar em outra aba, e avisa se ele já tiver sido removido; sem resposta do servidor, mostra o último nome conhecido.
 
 **Edição em mais de uma aba.** Se o serviço foi alterado em outra aba ou dispositivo depois que o modal abriu, salvar não sobrescreve essa alteração: o modal avisa do conflito, mostra o que está salvo e difere do formulário, e a grade é atualizada. Escolha **Usar dados atuais** para recomeçar a partir do que está salvo, **Salvar mesmo assim** para gravar o formulário, ou **Cancelar**.
 

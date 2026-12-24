@@ -10,6 +10,7 @@
   import SettingsDialog from '$lib/components/SettingsDialog.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import { loginHref as buildLoginHref } from '$lib/login';
+  import { createRefresher } from '$lib/refresher';
   import { takeServiceDraft } from '$lib/service-draft';
   import { themeOverride } from '$lib/theme-state.svelte';
   import { goto } from '$app/navigation';
@@ -114,67 +115,61 @@
   }
 
   function confirmRemove(service: EditedService, returnFocusTo: HTMLElement | null) {
-    // O serviço pode ter sido renomeado em outra aba com a edição aberta: vale o nome da grade.
-    const name = services.find((item) => item.id === service.id)?.name ?? service.name;
-    removeDialog?.open({ ...service, name }, {
+    removeDialog?.open(service, {
       focusAfter: returnFocusTo,
       oncancel: () => editDialog?.resume(),
       onlogin: () => editDialog?.keepDraftForLogin()
     });
+    // O serviço pode ter sido renomeado ou removido em outra aba desde o último ciclo. A
+    // confirmação já está aberta e acompanha a grade: sem resposta, fica o último nome.
+    void refresher.now();
   }
 
   const addButton = () => document.getElementById('add-service-button');
 
-  // Atualiza os status sem recarregar a página, só com a aba visível. Se uma
-  // requisição falhar, a grade mantém o último estado e tenta de novo no próximo ciclo.
-  onMount(() => {
-    let inFlight = false;
-    // Ao sair do painel, a requisição em andamento é cancelada e a resposta ignorada.
-    const unmount = new AbortController();
-    async function refresh() {
-      if (inFlight || document.visibilityState !== 'visible') return;
-      inFlight = true;
-      const base = data.services;
-      try {
-        // Prazo menor que o ciclo: uma requisição presa não congela o polling.
-        const response = await fetch(`/api/services?dashboard=${data.dashboard.id}`, {
-          cache: 'no-store',
-          signal: AbortSignal.any([AbortSignal.timeout(POLL_MS - 1_000), unmount.signal])
-        });
-        if (unmount.signal.aborted) return;
-        // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou,
-        // a menos que a página já esteja indo para outro painel.
-        if (response.status === 404) {
-          if (navigating.to) return;
-          await goto('/', { invalidateAll: true, replaceState: true });
-          return;
-        }
-        if (!response.ok) return;
-        const body = (await response.json()) as {
-          services: ServiceView[];
-          availability: Availability;
-          dashboards: DashboardSummary[];
-          dashboard: Dashboard;
-        };
-        // Descarta a resposta se a página recarregou os dados (ou saiu do painel) enquanto ela vinha.
-        if (data.services === base && !unmount.signal.aborted) {
-          services = body.services;
-          availability = body.availability;
-          dashboards = body.dashboards;
-          dashboard = body.dashboard;
-        }
-      } catch {
-        // Sem conexão com o painel: tenta de novo no próximo ciclo.
-      } finally {
-        inFlight = false;
-      }
+  // Atualiza os status sem recarregar a página. Se uma requisição falhar, a grade
+  // mantém o último estado e tenta de novo no próximo ciclo. O prazo é menor que o
+  // ciclo: uma requisição presa não congela o polling.
+  const refresher = createRefresher(refresh, POLL_MS - 1_000);
+
+  async function refresh(signal: AbortSignal) {
+    const base = data.services;
+    const response = await fetch(`/api/services?dashboard=${data.dashboard.id}`, { cache: 'no-store', signal });
+    if (signal.aborted) return;
+    // O painel foi removido (por exemplo, em outra aba): abre o primeiro que sobrou,
+    // a menos que a página já esteja indo para outro painel.
+    if (response.status === 404) {
+      if (navigating.to) return;
+      await goto('/', { invalidateAll: true, replaceState: true });
+      return;
     }
-    const timer = setInterval(refresh, POLL_MS);
-    document.addEventListener('visibilitychange', refresh);
+    if (!response.ok) return;
+    const body = (await response.json()) as {
+      services: ServiceView[];
+      availability: Availability;
+      dashboards: DashboardSummary[];
+      dashboard: Dashboard;
+    };
+    // Descarta a resposta se a página recarregou os dados (ou saiu do painel, ou pediu
+    // outra atualização) enquanto ela vinha.
+    if (data.services !== base || signal.aborted) return;
+    services = body.services;
+    availability = body.availability;
+    dashboards = body.dashboards;
+    dashboard = body.dashboard;
+  }
+
+  // O polling roda só com a aba visível, e logo que ela volta a ficar visível.
+  onMount(() => {
+    const poll = () => {
+      if (document.visibilityState === 'visible') void refresher.poll();
+    };
+    const timer = setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', poll);
     return () => {
-      unmount.abort();
+      refresher.stop();
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('visibilitychange', poll);
     };
   });
 
@@ -295,7 +290,7 @@
     {loginHref}
     dashboardId={data.dashboard.id}
   />
-  <RemoveServiceDialog bind:this={removeDialog} fallbackFocus={addButton} {loginHref} />
+  <RemoveServiceDialog bind:this={removeDialog} {services} fallbackFocus={addButton} {loginHref} />
   <NewDashboardDialog
     bind:this={newDashboardDialog}
     {loginHref}
