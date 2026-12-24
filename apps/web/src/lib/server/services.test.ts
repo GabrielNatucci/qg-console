@@ -40,7 +40,7 @@ afterEach(() => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = any;
 
-const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, icon: null };
+const unchecked = { latencyMs: null, checkedAt: null, monitoring: true, ignoreTlsErrors: false, version: 1, icon: null };
 
 function addService(fields: Record<string, string>, admin = true, dashboard = 1) {
   const request = formRequest(`/painel/${dashboard}?/addService`, fields);
@@ -52,6 +52,12 @@ type ActionName = 'updateService' | 'deleteService' | 'saveLayout' | 'saveAppear
 function runAction(name: ActionName, fields: Record<string, string>, admin = true, dashboard = 1) {
   const request = formRequest(`/painel/${dashboard}?/${name}`, fields);
   return actions[name]({ request, url: new URL(request.url), locals: { admin }, params: { id: String(dashboard) } } as AnyEvent);
+}
+
+/** Edita como o modal: envia a versão atual do serviço, salvo se `fields` trouxer outra. */
+function editService(fields: Record<string, string>, admin = true, dashboard = 1) {
+  const version = String(getService(getDatabase(), Number(fields.id))?.version ?? 1);
+  return runAction('updateService', { version, ...fields }, admin, dashboard);
 }
 
 function loadPage(dashboard = 1, locals: Record<string, unknown> = { admin: false }) {
@@ -177,7 +183,7 @@ describe('status ao vivo', () => {
     const database = getDatabase();
     const service = createService(database, 1, { name: 'NAS', url: 'http://nas.lan' });
     recordCheck(database, { id: service.id, generation: 0, online: true, latencyMs: 3, checkedAt: Date.now() });
-    await runAction('updateService', { id: String(service.id), name: 'NAS', url: 'http://nas.lan', options: '1' });
+    await editService({ id: String(service.id), name: 'NAS', url: 'http://nas.lan', options: '1' });
     expect(getService(database, service.id)).toMatchObject({ monitoring: false, online: null, checkGeneration: 1 });
     expect(loadPage().services[0].status).toBe('disabled');
   });
@@ -188,13 +194,13 @@ describe('ícones', () => {
     expect(await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' })).toEqual({ saved: 1 });
     expect(loadPage().services[0]).toMatchObject({ icon: 'media' });
     expect(loadPage().services[0]).not.toHaveProperty('group');
-    await runAction('updateService', { id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', icon: '' });
+    await editService({ id: '1', name: 'Jellyfin', url: 'http://jellyfin.lan', icon: '' });
     expect(loadPage().services[0]).toMatchObject({ icon: null });
   });
 
   it('editar sem o campo mantém o ícone', async () => {
     await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan', icon: 'media' });
-    await runAction('updateService', { id: '1', name: 'Jellyfin 2', url: 'http://jellyfin.lan' });
+    await editService({ id: '1', name: 'Jellyfin 2', url: 'http://jellyfin.lan' });
     expect(loadPage().services[0]).toMatchObject({ name: 'Jellyfin 2', icon: 'media' });
   });
 
@@ -216,20 +222,53 @@ describe('ícones', () => {
 describe('updateService', () => {
   it('altera nome e URL e o cartão reflete a mudança', async () => {
     const service = createService(getDatabase(), 1, { name: 'Jellyfin', url: 'http://jellyfin.lan' });
-    const result = await runAction('updateService', {
+    const result = await editService({
       id: String(service.id),
       name: 'Jellyfin 4K',
       url: 'https://jellyfin.lan:8920'
     });
     expect(result).toEqual({ saved: service.id });
     expect(loadPage().services).toEqual([
-      { id: service.id, name: 'Jellyfin 4K', url: 'https://jellyfin.lan:8920/', host: 'jellyfin.lan:8920', status: 'pending', ...unchecked }
+      { id: service.id, name: 'Jellyfin 4K', url: 'https://jellyfin.lan:8920/', host: 'jellyfin.lan:8920', status: 'pending', ...unchecked, version: 2 }
     ]);
+  });
+
+  it('recusa a edição desatualizada, com aviso e os dados atuais, sem gravar', async () => {
+    const database = getDatabase();
+    const { id, version } = createService(database, 1, { name: 'NAS', url: 'https://nas.lan' });
+    const opened = { id: String(id), version: String(version), url: 'https://nas.lan', options: '1' };
+    // A outra aba desliga o monitoramento e aceita o certificado.
+    expect(await editService({ ...opened, name: 'NAS', ignoreTlsErrors: 'on' })).toEqual({ saved: id });
+
+    // Esta aba, aberta antes, muda só o nome.
+    const stale = { ...opened, name: 'NAS da sala', monitoring: 'on' };
+    const result = await editService(stale);
+    expect(isActionFailure(result)).toBe(true);
+    expect(result).toMatchObject({
+      status: 409,
+      data: {
+        values: { name: 'NAS da sala', monitoring: true, ignoreTlsErrors: false },
+        errors: { form: expect.stringContaining('Este serviço foi alterado em outra aba') },
+        current: { name: 'NAS', url: 'https://nas.lan/', monitoring: false, ignoreTlsErrors: true, icon: '', version: 2 }
+      }
+    });
+    expect(getService(database, id)).toMatchObject({ name: 'NAS', monitoring: false, ignoreTlsErrors: true, version: 2 });
+
+    // Depois do aviso, o admin reaplica a mudança sobre a versão atual.
+    expect(await editService({ ...stale, version: '2' })).toEqual({ saved: id });
+    expect(loadPage().services[0]).toMatchObject({ name: 'NAS da sala', monitoring: true, version: 3 });
+  });
+
+  it.each(['', 'abc', '0'])('recusa versão ausente ou inválida %j sem gravar', async (version) => {
+    const service = createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
+    const result = await editService({ id: String(service.id), version, name: 'X', url: 'http://x.lan' });
+    expect(result).toMatchObject({ status: 400, data: { errors: { form: expect.stringContaining('Recarregue') } } });
+    expect(getService(getDatabase(), service.id)).toEqual(service);
   });
 
   it('valida como o cadastro e não altera nada', async () => {
     const service = createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
-    const result = await runAction('updateService', { id: String(service.id), name: '', url: 'nas.lan' });
+    const result = await editService({ id: String(service.id), name: '', url: 'nas.lan' });
     expect(result).toMatchObject({
       status: 400,
       data: { values: { name: '', url: 'nas.lan' }, errors: { name: expect.any(String), url: expect.any(String) } }
@@ -238,18 +277,18 @@ describe('updateService', () => {
   });
 
   it.each(['', 'abc', '0', '-1', '1.5', '99999999999999999'])('recusa id inválido %j', async (id) => {
-    const result = await runAction('updateService', { id, name: 'NAS', url: 'http://nas.lan' });
+    const result = await editService({ id, name: 'NAS', url: 'http://nas.lan' });
     expect(result).toMatchObject({ status: 400, data: { errors: { form: 'Serviço inválido.' } } });
   });
 
   it('responde 404 para serviço que não existe mais', async () => {
-    const result = await runAction('updateService', { id: '42', name: 'NAS', url: 'http://nas.lan' });
+    const result = await editService({ id: '42', name: 'NAS', url: 'http://nas.lan' });
     expect(result).toMatchObject({ status: 404, data: { errors: { form: expect.stringContaining('não existe mais') } } });
   });
 
   it('confere a sessão mesmo se a requisição passar do hook', async () => {
     const service = createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
-    const result = await runAction('updateService', { id: String(service.id), name: 'X', url: 'http://x.lan' }, false);
+    const result = await editService({ id: String(service.id), name: 'X', url: 'http://x.lan' }, false);
     expect(result).toMatchObject({ status: 401 });
     expect(getService(getDatabase(), service.id)).toEqual(service);
   });
@@ -382,7 +421,7 @@ describe('vários painéis', () => {
   it('a rota de outro painel não edita nem remove o serviço', async () => {
     const office = await createDashboard('Escritório');
     await addService({ name: 'Jellyfin', url: 'http://jellyfin.lan' });
-    const edit = await runAction('updateService', { id: '1', name: 'Outro', url: 'http://x.lan' }, true, office);
+    const edit = await editService({ id: '1', name: 'Outro', url: 'http://x.lan' }, true, office);
     expect(isActionFailure(edit) && edit.status).toBe(404);
     await runAction('deleteService', { id: '1' }, true, office);
     expect(loadPage(1).services.map((service) => service.name)).toEqual(['Jellyfin']);

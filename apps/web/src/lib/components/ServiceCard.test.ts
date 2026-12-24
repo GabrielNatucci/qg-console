@@ -13,6 +13,7 @@ const base: ServiceView = {
   checkedAt: null,
   monitoring: true,
   ignoreTlsErrors: false,
+  version: 1,
   icon: null
 };
 

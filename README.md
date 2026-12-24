@@ -71,6 +71,8 @@ O serviço entra no fim da grade e fica salvo no volume `sqlite`. O modal fecha 
 
 Para **editar**, use o botão de lápis no cartão: o mesmo modal abre preenchido, com a mesma validação. Para **remover**, abra a edição e clique em **Remover serviço**; uma confirmação aparece antes de tirar o cartão da grade.
 
+**Edição em mais de uma aba.** Se o serviço foi alterado em outra aba ou dispositivo depois que o modal abriu, salvar não sobrescreve essa alteração: o modal avisa do conflito, mostra o que está salvo e difere do formulário, e a grade é atualizada. Escolha **Usar dados atuais** para recomeçar a partir do que está salvo, **Salvar mesmo assim** para gravar o formulário, ou **Cancelar**.
+
 ### Ícones
 
 O cartão mostra o ícone escolhido ao lado do nome. O catálogo de ícones é um conjunto próprio de desenhos em SVG (`apps/web/src/lib/icons.ts`), sob a mesma licença do projeto, para não depender de logotipos de terceiros nem de rede. As chaves aceitas ficam em `packages/core/src/icons.ts`; uma chave removida do catálogo volta ao ícone padrão.

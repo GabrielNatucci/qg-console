@@ -12,7 +12,7 @@ import {
   type Service
 } from '@qg/core';
 import { error } from '@sveltejs/kit';
-import type { ServiceView } from '$lib/service-view';
+import type { CurrentService, ServiceView } from '$lib/service-view';
 
 /**
  * Prepara o serviço para o cartão. `staleAfter` é a idade, em milissegundos, a
@@ -31,7 +31,20 @@ export function toServiceView(service: Service, now: number, staleAfter: number)
     checkedAt: service.checkedAt,
     monitoring: service.monitoring,
     ignoreTlsErrors: service.ignoreTlsErrors,
+    version: service.version,
     icon: service.icon
+  };
+}
+
+/** Prepara o serviço gravado para o aviso de conflito do formulário. */
+export function toCurrentService(service: Service): CurrentService {
+  return {
+    name: service.name,
+    url: service.url,
+    monitoring: service.monitoring,
+    ignoreTlsErrors: service.ignoreTlsErrors,
+    icon: service.icon ?? '',
+    version: service.version
   };
 }
 
@@ -41,12 +54,12 @@ export function formText(data: FormData, field: string) {
   return typeof value === 'string' ? value : '';
 }
 
-/** Lê o campo `id` do formulário: um inteiro positivo, ou `undefined`. */
-export function formId(data: FormData) {
-  const raw = formText(data, 'id');
+/** Lê um campo com um inteiro positivo (por exemplo, o `id`), ou `undefined`. */
+export function formInteger(data: FormData, field: string) {
+  const raw = formText(data, field);
   if (!/^[1-9]\d{0,15}$/.test(raw)) return undefined;
-  const id = Number(raw);
-  return Number.isSafeInteger(id) ? id : undefined;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 /**

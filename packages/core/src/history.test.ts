@@ -52,7 +52,7 @@ describe('recordCheck e o histórico', () => {
 
   it('não guarda amostra de checagem descartada', () => {
     const service = add('NAS');
-    updateService(database, service.id, { name: 'NAS', url: 'http://outro.lan' });
+    updateService(database, service.id, service.version, { name: 'NAS', url: 'http://outro.lan' });
     expect(record(service.id, true, now, 0)).toBe(false);
     expect(sampleCount()).toBe(0);
   });

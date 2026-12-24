@@ -109,7 +109,7 @@
         ignoreTlsErrors: service.ignoreTlsErrors,
         icon: service.icon ?? ''
       },
-      { service: { id: service.id, name: service.name } }
+      { service: { id: service.id, name: service.name, version: service.version } }
     );
   }
 

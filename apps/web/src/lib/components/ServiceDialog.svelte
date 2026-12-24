@@ -5,7 +5,8 @@
   import { tick } from 'svelte';
   import { ICON_OPTIONS, iconLabel } from '$lib/icons';
   import { clearServiceDraft, saveServiceDraft } from '$lib/service-draft';
-  import type { EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
+  import { conflictDifferences } from '$lib/service-conflict';
+  import type { CurrentService, EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
   import ServiceIcon from './ServiceIcon.svelte';
 
   interface Props {
@@ -62,6 +63,10 @@
   let sessionExpired = $state(false);
   // Aviso informativo (não é erro), por exemplo ao retomar um rascunho.
   let notice = $state('');
+  // Edição recusada porque o serviço mudou em outra aba: a mensagem e o que está gravado.
+  // Fica até salvar ou usar os dados atuais; salvar de novo se baseia na versão do aviso.
+  let conflict: { message: string; current: CurrentService } | undefined = $state();
+  const differences = $derived(conflict ? conflictDifferences(values, conflict.current) : []);
   let opener: HTMLElement | null = null;
   // Fechamentos em que o foco não volta logo ao botão que abriu o modal: depois de
   // salvar (volta quando a grade atualizar) e ao passar para a confirmação de remoção.
@@ -90,6 +95,7 @@
     values = { ...initial };
     iconsOpen = false;
     errors = { ...options.errors };
+    conflict = undefined;
     edited = options.service && { ...options.service };
     notice = options.notice ?? '';
     submitting = false;
@@ -138,6 +144,20 @@
     const field = errors.name ? 'name' : errors.url ? 'url' : errors.form ? undefined : 'name';
     const target = field ? form?.elements.namedItem(field) : form?.querySelector('[data-form-error]');
     if (target instanceof HTMLElement) target.focus();
+  }
+
+  /** Descarta o que foi digitado e continua a edição a partir do que está gravado. */
+  async function useCurrent() {
+    if (!conflict || !edited) return;
+    const { version, ...saved } = conflict.current;
+    values = saved;
+    edited = { ...edited, name: saved.name, version };
+    conflict = undefined;
+    errors = {};
+    sessionExpired = false;
+    notice = 'Os dados atuais do serviço foram carregados.';
+    await tick();
+    focusFirstField();
   }
 
   function restoreFocus() {
@@ -198,10 +218,22 @@
         return;
       }
       if (result.type === 'failure') {
-        const data = result.data as { errors?: ServiceFormErrors } | undefined;
+        const data = result.data as { errors?: ServiceFormErrors; current?: CurrentService } | undefined;
         errors = data?.errors ?? { form: 'Não foi possível salvar o serviço. Tente de novo.' };
+        if (result.status === 409 && data?.current) {
+          conflict = { message: errors.form ?? '', current: data.current };
+          errors = {};
+          await tick();
+          form?.querySelector<HTMLElement>('[data-conflict]')?.focus();
+          // Mostra na grade, atrás do modal, o que foi alterado em outra aba.
+          await invalidateAll();
+          return;
+        }
         // O serviço sumiu (removido em outra aba): atualiza a grade atrás do modal.
-        if (result.status === 404) await invalidateAll();
+        if (result.status === 404) {
+          conflict = undefined;
+          await invalidateAll();
+        }
       } else if (result.type === 'error') {
         sessionExpired = result.status === 401;
         if (sessionExpired) saveDraft();
@@ -249,6 +281,7 @@
     <form bind:this={form} method="POST" {action} class="qg-dialog__form" novalidate use:enhance={submit}>
       {#if edited}
         <input type="hidden" name="id" value={edited.id} />
+        <input type="hidden" name="version" value={conflict?.current.version ?? edited.version} />
       {/if}
       <!-- Indica ao servidor que as opções abaixo estavam no formulário (checkbox desmarcado não é enviado). -->
       <input type="hidden" name="options" value="1" />
@@ -372,6 +405,29 @@
         <p class="qg-dialog__notice" role="status">{notice}</p>
       {/if}
 
+      {#if conflict}
+        <div class="conflict">
+          <p class="qg-dialog__error" role="alert" tabindex="-1" data-conflict>
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            <span>{conflict.message}</span>
+          </p>
+          {#if differences.length > 0}
+            <p>O que está salvo agora e é diferente do formulário:</p>
+            <ul class="conflict__list">
+              {#each differences as difference (difference.label)}
+                <li>{difference.label}: <strong>{difference.saved}</strong></li>
+              {/each}
+            </ul>
+            <p>Salvar mesmo assim substitui esses valores pelos do formulário.</p>
+          {:else}
+            <p>O formulário está igual ao que está salvo agora.</p>
+          {/if}
+          <button type="button" class="qg-button conflict__action" disabled={submitting} onclick={useCurrent}>
+            Usar dados atuais
+          </button>
+        </div>
+      {/if}
+
       {#if errors.form}
         <p class="qg-dialog__error" role="alert" tabindex="-1" data-form-error>
           <span class="qg-field__error-mark" aria-hidden="true">!</span>
@@ -407,7 +463,7 @@
           Cancelar
         </button>
         <button type="submit" class="qg-button qg-button--primary" disabled={submitting}>
-          {submitting ? 'Salvando…' : submitLabel}
+          {submitting ? 'Salvando…' : conflict ? 'Salvar mesmo assim' : submitLabel}
         </button>
       </footer>
     </form>
@@ -415,6 +471,27 @@
 </dialog>
 
 <style>
+  .conflict {
+    display: flex;
+    flex-direction: column;
+    gap: var(--qg-space-2);
+    padding: var(--qg-space-3);
+    border: 1px solid var(--qg-color-status-offline);
+    border-radius: var(--qg-radius-md);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .conflict__list {
+    margin: 0;
+    padding-left: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .conflict__action {
+    align-self: flex-start;
+  }
+
   .icon-toggle {
     display: flex;
     min-width: 0;
