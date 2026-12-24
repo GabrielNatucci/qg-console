@@ -307,12 +307,14 @@ A imagem [`qg-console-social-preview.png`](.github/qg-console-social-preview.png
 
 ## CI/CD e imagens
 
-O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login, cadastra, edita e remove serviços de teste e espera o worker marcar os status ao vivo (online, offline, metadados bloqueados e desativado). Após a validação de um push, o workflow publica:
+O GitHub Actions valida os tipos, roda os testes unitários e sobe a stack com Compose em pull requests, pushes em `develop` e `main` e tags `v*`. Tudo isso roda em dois runners nativos, um `amd64` e um `arm64`. O smoke test (`scripts/smoke.mjs`) confirma que `/healthz` e o painel respondem e, com `QG_ADMIN_PASSWORD` definida, faz login, cadastra, edita e remove serviços de teste e espera o worker marcar os status ao vivo (online, offline, metadados bloqueados e desativado). Quando as duas arquiteturas passam na validação de um push, o workflow publica:
 
 | Imagem | Plataformas |
 | --- | --- |
 | `ghcr.io/gabrielnatucci/qg-console-web` | `linux/amd64`, `linux/arm64` |
 | `ghcr.io/gabrielnatucci/qg-console-worker` | `linux/amd64`, `linux/arm64` |
+
+As imagens publicadas são compiladas de novo a partir do mesmo commit, com QEMU para `arm64`. O smoke roda nas imagens compiladas em cada runner, não nas publicadas.
 
 Cada build publicado recebe uma tag `sha-<commit>` e a tag da branch ou da versão. A tag `latest`, usada pelo Compose por padrão, acompanha `main`. Para instalar um build de `develop` ou uma versão específica, defina `QG_IMAGE_TAG=develop` ou, por exemplo, `QG_IMAGE_TAG=v0.1.0`.
 
