@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import { tick } from 'svelte';
+  import { flushSync, tick } from 'svelte';
   import type { EditedService } from '$lib/service-view';
 
   interface Props {
@@ -62,6 +62,9 @@
     error = '';
     sessionExpired = false;
     submitting = false;
+    // O modal dá foco a um botão ao abrir, e leitores de tela leem a descrição nessa
+    // hora: o texto deste serviço já precisa estar na página.
+    flushSync();
     dialog.showModal();
     await tick();
     // Começa no botão seguro: Enter por engano não remove nada.
@@ -90,7 +93,15 @@
     if (submitting) event.preventDefault();
   }
 
-  const submit: SubmitFunction = () => {
+  const submit: SubmitFunction = ({ cancel }) => {
+    // Já removido em outra aba, e a grade já mostra isso: nada a pedir ao servidor.
+    if (missing) {
+      cancel();
+      skipFocusOnClose = true;
+      dialog?.close();
+      restoreFocus();
+      return;
+    }
     submitting = true;
     error = '';
     sessionExpired = false;
