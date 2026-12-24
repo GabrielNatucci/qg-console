@@ -5,7 +5,7 @@ import {
   isSafeMethod,
   isSameOrigin,
   PUBLIC_WRITE_PATHS,
-  SESSION_COOKIE
+  sessionCookieName
 } from '$lib/server/security';
 
 export const init: ServerInit = async () => {
@@ -22,7 +22,7 @@ export const init: ServerInit = async () => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const token = event.cookies.get(SESSION_COOKIE);
+  const token = event.cookies.get(sessionCookieName(event.url));
   event.locals.admin = token ? isValidSession(getDatabase(), token) : false;
   if (token && !event.locals.admin) clearSessionCookie(event.cookies, event.url);
 

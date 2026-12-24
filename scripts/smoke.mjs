@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
-const origin = process.env.QG_ORIGIN ?? 'http://localhost:3000';
+// Endereço da stack: QG_URL ou, sem ela, a porta publicada em QG_PORT.
+const origin = process.env.QG_URL || `http://localhost:${process.env.QG_PORT || 3000}`;
 
 const health = await fetch(new URL('/healthz', origin));
 assert.equal(health.status, 200, 'GET /healthz deve responder 200');
@@ -176,15 +177,15 @@ const loginHtml = await loginPage.text();
 assert.match(loginHtml, /type="password"/, 'formulário de login');
 assertBrand(loginHtml, themeOf(loginHtml), 'login');
 
-function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {}) {
-  return fetch(new URL(path, origin), {
+function post(path, { base = origin, cookie, body = new URLSearchParams(), headers = {} } = {}) {
+  return fetch(new URL(path, base), {
     method: 'POST',
     redirect: 'manual',
     // Como o envio de um formulário pelo navegador; sem isso o SvelteKit responde em JSON.
     headers: {
       accept: 'text/html',
       'content-type': 'application/x-www-form-urlencoded',
-      origin: new URL(origin).origin,
+      origin: new URL(base).origin,
       ...(cookie ? { cookie } : {}),
       ...headers
     },
@@ -193,8 +194,9 @@ function post(path, { cookie, body = new URLSearchParams(), headers = {} } = {})
 }
 
 /** Envia um formulário como o `use:enhance` do SvelteKit e devolve o resultado da action. */
-async function action(path, cookie, fields) {
+async function action(path, cookie, fields, base = origin) {
   const response = await post(path, {
+    base,
     cookie,
     body: new URLSearchParams(fields),
     headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
@@ -210,15 +212,47 @@ assert.equal(anonymousAction.result.type, 'error', 'cadastro sem sessão: result
 
 const crossSiteWrite = await post('/login', { headers: { origin: 'http://evil.example' } });
 assert.equal(crossSiteWrite.status, 403, 'escrita de outra origem é recusada');
+const { host: panelHost, protocol: panelProtocol } = new URL(origin);
+const otherScheme = `${panelProtocol === 'https:' ? 'http' : 'https'}://${panelHost}`;
+assert.equal((await post('/login', { headers: { origin: otherScheme } })).status, 403, 'escrita com outro esquema no Origin é recusada');
+// O segundo formato não é de formulário: só a checagem do próprio painel o recusa.
+for (const contentType of ['application/x-www-form-urlencoded', 'application/json']) {
+  const withoutOrigin = await fetch(new URL('/login', origin), {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { accept: 'text/html', 'content-type': contentType },
+    body: ''
+  });
+  assert.equal(withoutOrigin.status, 403, `escrita sem Origin é recusada (${contentType})`);
+}
+
+// Atrás de um proxy: com QG_PROTOCOL_HEADER e QG_HOST_HEADER iguais aos da stack, o smoke
+// se passa pelo proxy HTTPS. Sem elas, os mesmos cabeçalhos precisam ser ignorados.
+// Se QG_URL já é HTTPS, há um proxy de verdade no caminho e a simulação não se aplica.
+const protocolHeader = panelProtocol === 'http:' ? process.env.QG_PROTOCOL_HEADER : undefined;
+const hostHeader = process.env.QG_HOST_HEADER;
+const proxyHost = hostHeader ? 'qg.example' : panelHost;
+const proxyHeaders = {
+  origin: `https://${proxyHost}`,
+  [protocolHeader || 'x-forwarded-proto']: 'https',
+  ...(hostHeader ? { [hostHeader]: proxyHost } : {})
+};
+if (panelProtocol === 'http:' && !protocolHeader) {
+  assert.equal((await post('/login', { headers: proxyHeaders })).status, 403, 'cabeçalho de proxy não configurado é ignorado');
+}
+
+/** Cookie de sessão de uma resposta; o nome depende do esquema (HTTP ou HTTPS). */
+const sessionCookieOf = (response) => response.headers.getSetCookie().find((c) => /^(__Host-qg_session|qg_session_http)=/.test(c));
 
 const adminPassword = process.env.QG_ADMIN_PASSWORD;
 if (adminPassword) {
   const loginResponse = await post('/login', { body: new URLSearchParams({ password: adminPassword }) });
   assert.equal(loginResponse.status, 303, 'login com a senha certa redireciona');
-  const sessionCookie = loginResponse.headers.getSetCookie().find((c) => c.startsWith('qg_session='));
+  const sessionCookie = sessionCookieOf(loginResponse);
   assert.ok(sessionCookie, 'login grava o cookie de sessão');
   assert.match(sessionCookie, /HttpOnly/i, 'cookie HttpOnly');
   assert.match(sessionCookie, /SameSite=Lax/i, 'cookie SameSite=Lax');
+  assert.equal(/; *Secure/i.test(sessionCookie), panelProtocol === 'https:', 'cookie Secure só em HTTPS');
   const cookie = sessionCookie.split(';')[0];
 
   const adminPage = await (await fetch(origin, { headers: { cookie } })).text();
@@ -252,6 +286,45 @@ if (adminPassword) {
     'admin vê o botão de editar no cartão'
   );
   assert.doesNotMatch(await (await fetch(origin)).text(), /class="card__edit/, 'visitante não vê o botão de editar');
+
+  // O mesmo container aceita login e escrita por outro endereço, sem configuração.
+  const otherHost = { localhost: '127.0.0.1', '127.0.0.1': 'localhost' }[new URL(origin).hostname];
+  if (otherHost) {
+    const base = Object.assign(new URL(origin), { hostname: otherHost }).origin;
+    const otherLogin = await post('/login', { base, body: new URLSearchParams({ password: adminPassword }) });
+    assert.equal(otherLogin.status, 303, `login por ${base}`);
+    const otherCookie = sessionCookieOf(otherLogin).split(';')[0];
+    const otherName = `Smoke ${otherHost} ${Date.now()}`;
+    const otherFields = { name: otherName, url: 'http://smoke.invalid/' };
+    const otherCreated = await action(`${home}?/addService`, otherCookie, otherFields, base);
+    assert.equal(otherCreated.result.type, 'success', `cadastro por ${base}`);
+    const otherFlat = JSON.parse(otherCreated.result.data);
+    const otherId = String(otherFlat[otherFlat[0].saved]);
+    const otherEdited = await action(`${home}?/updateService`, otherCookie, { ...otherFields, id: otherId, version: '1', name: `${otherName} editado` }, base);
+    assert.equal(otherEdited.result.type, 'success', `edição por ${base}`);
+    assert.ok(
+      parseCards(await (await fetch(origin)).text()).some((item) => item.name === `${otherName} editado`),
+      'serviço editado pelo outro endereço aparece no painel'
+    );
+    const crossAddress = await post('/login', { base, headers: { origin: new URL(origin).origin } });
+    assert.equal(crossAddress.status, 403, 'Origin de um endereço não vale para o outro');
+    const otherRemoved = await action(`${home}?/deleteService`, otherCookie, { id: otherId }, base);
+    assert.equal(otherRemoved.result.type, 'success', `remoção por ${base}`);
+    assert.equal((await post('/logout', { base, cookie: otherCookie })).status, 303, `logout por ${base}`);
+  }
+
+  if (protocolHeader) {
+    const proxied = await post('/login', { headers: proxyHeaders, body: new URLSearchParams({ password: adminPassword }) });
+    assert.equal(proxied.status, 303, 'login atrás de um proxy HTTPS');
+    const proxiedCookie = sessionCookieOf(proxied);
+    assert.match(proxiedCookie ?? '', /^__Host-.*; *Secure/i, 'cookie Secure atrás de um proxy HTTPS');
+    const secureCookie = proxiedCookie.split(';')[0];
+    const proxiedWrite = await post(`${home}?/addService`, { headers: proxyHeaders, cookie: secureCookie });
+    assert.equal(proxiedWrite.status, 400, 'escrita atrás do proxy passa pela sessão e chega à validação');
+    const proxiedCross = await post('/login', { headers: { ...proxyHeaders, origin: 'https://evil.example' } });
+    assert.equal(proxiedCross.status, 403, 'escrita de outra origem atrás do proxy é recusada');
+    assert.equal((await post('/logout', { headers: proxyHeaders, cookie: secureCookie })).status, 303, 'logout atrás do proxy');
+  }
 
   // Edição: o id vem do resultado do cadastro.
   // `data` vem no formato do devalue: um vetor em que a raiz aponta para os valores por índice.

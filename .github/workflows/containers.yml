@@ -26,6 +26,14 @@ jobs:
       - run: npm test
       - run: docker compose -f compose.yaml -f compose.build.yaml up --build --wait --wait-timeout 120
       - run: node scripts/smoke.mjs
+      # De novo, agora com a stack configurada para ficar atrás de um proxy HTTPS.
+      - name: Smoke atrás de um proxy
+        env:
+          QG_PROTOCOL_HEADER: x-forwarded-proto
+          QG_HOST_HEADER: x-forwarded-host
+        run: |
+          docker compose -f compose.yaml -f compose.build.yaml up --wait --wait-timeout 120
+          node scripts/smoke.mjs
       - if: failure()
         run: docker compose -f compose.yaml -f compose.build.yaml logs
       - if: always()
