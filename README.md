@@ -52,16 +52,24 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-As migrações do banco rodam quando o container `web` sobe e mantêm os serviços, as preferências e o histórico dos últimos 7 dias. Ao vir de uma versão anterior à `v0.1.0`, entre de novo como admin, com a mesma senha. A variável `QG_ORIGIN` deixou de existir e pode sair do `.env`; se ela apontava para um endereço HTTPS, configure os cabeçalhos do proxy ([Atrás de um proxy](#atrás-de-um-proxy)), ou o login por HTTPS será recusado.
+As migrações do banco rodam quando o container `web` sobe e mantêm os serviços, as preferências e o histórico dos últimos 7 dias. Ao vir de uma versão anterior à `v0.1.0`:
 
-Uma versão antiga não abre um banco já atualizado. Para voltar, restaure o `compose.yaml` e a `QG_IMAGE_TAG` anteriores e recupere a cópia. **O segundo comando substitui o banco atual pelo da pasta `backup`** (sem o arquivo `qg-console.sqlite` nela, o comando falha e não apaga nada):
+- entre de novo como admin, com a mesma senha;
+- o tema do primeiro painel passa a valer para a aplicação toda, e os grupos de serviços deixam de existir;
+- a variável `QG_ORIGIN` pode sair do `.env`. Se ela apontava para um endereço HTTPS, configure os cabeçalhos do proxy ([Atrás de um proxy](#atrás-de-um-proxy)), ou o login por HTTPS será recusado.
+
+**Voltar à versão anterior.** Uma versão antiga não abre um banco já atualizado: é preciso recuperar a cópia. Restaure o `compose.yaml` anterior e defina `QG_IMAGE_TAG` com a versão anterior (com `latest`, o Compose subiria a versão nova outra vez). Depois, execute:
 
 ```sh
 docker compose down
-docker compose run --rm --no-deps --user root -v ./backup:/backup:ro web \
-  sh -c 'test -s /backup/qg-console.sqlite && rm -f /data/* && cp /backup/* /data/ && chown node:node /data/*'
+docker compose run --rm --no-deps --user root -v ./backup:/backup:ro web sh -c '
+  test -f /backup/qg-console.sqlite && mkdir -p /data/anterior &&
+  mv /data/qg-console.sqlite* /data/anterior/ &&
+  cp /backup/qg-console.sqlite* /data/ && chown node:node /data/qg-console.sqlite*'
 docker compose up -d --wait
 ```
+
+O segundo comando não apaga o banco atual: ele fica na pasta `anterior` do volume, até a próxima restauração. Sem a cópia em `backup`, o comando falha e nada muda.
 
 ### Atrás de um proxy
 
