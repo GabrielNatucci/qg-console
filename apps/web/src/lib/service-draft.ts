@@ -50,8 +50,9 @@ export function takeServiceDraft(): ServiceDraft | undefined {
   const service = draft?.service;
   const dashboardId = typeof draft?.dashboardId === 'number' ? { dashboardId: draft.dashboardId } : {};
   if (service && typeof service.id === 'number' && typeof service.name === 'string') {
-    // Rascunho guardado sem a versão: 1 é a mais antiga, e uma edição posterior aparece como conflito.
-    const version = typeof service.version === 'number' ? service.version : 1;
+    // Rascunho guardado antes de existir a versão: não dá para saber em que estado ele se
+    // baseou. A versão 0 nunca está gravada, então salvar mostra o aviso de conflito.
+    const version = typeof service.version === 'number' ? service.version : 0;
     return { values, service: { id: service.id, name: service.name, version }, ...dashboardId };
   }
   return { values, ...dashboardId };

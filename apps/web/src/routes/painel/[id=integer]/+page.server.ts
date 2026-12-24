@@ -79,7 +79,8 @@ export const actions: Actions = {
     if (!serviceInDashboard(id, routeDashboardId(params))) return fail(404, { values, errors: { form: notFound } });
     // Sem a versão não dá para saber em que estado a edição se baseou (por exemplo,
     // uma página aberta antes da atualização do QG Console): nada é gravado.
-    const version = formInteger(data, 'version');
+    // A versão 0 vem de um rascunho antigo e sempre dá conflito.
+    const version = formInteger(data, 'version', 0);
     if (version === undefined) return fail(400, { values, errors: { form: missingVersion } });
     try {
       const service = updateService(getDatabase(), id, version, result.value);

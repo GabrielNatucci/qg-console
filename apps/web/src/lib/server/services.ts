@@ -54,12 +54,12 @@ export function formText(data: FormData, field: string) {
   return typeof value === 'string' ? value : '';
 }
 
-/** Lê um campo com um inteiro positivo (por exemplo, o `id`), ou `undefined`. */
-export function formInteger(data: FormData, field: string) {
+/** Lê um campo com um inteiro a partir de `min` (por exemplo, o `id`), ou `undefined`. */
+export function formInteger(data: FormData, field: string, min: 0 | 1 = 1) {
   const raw = formText(data, field);
-  if (!/^[1-9]\d{0,15}$/.test(raw)) return undefined;
+  if (!/^(0|[1-9]\d{0,15})$/.test(raw)) return undefined;
   const value = Number(raw);
-  return Number.isSafeInteger(value) ? value : undefined;
+  return Number.isSafeInteger(value) && value >= min ? value : undefined;
 }
 
 /**

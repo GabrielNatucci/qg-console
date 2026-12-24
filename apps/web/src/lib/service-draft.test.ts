@@ -38,12 +38,12 @@ describe('rascunho de serviço', () => {
     });
   });
 
-  it('rascunho de edição antigo, sem a versão, se baseia na primeira', () => {
+  it('rascunho de edição antigo, sem a versão, usa uma que sempre dá conflito', () => {
     sessionStorage.setItem(
       'qg:draft:service',
       JSON.stringify({ values: { name: 'NAS', url: 'http://nas.lan' }, service: { id: 3, name: 'NAS' } })
     );
-    expect(takeServiceDraft()?.service).toEqual({ id: 3, name: 'NAS', version: 1 });
+    expect(takeServiceDraft()?.service).toEqual({ id: 3, name: 'NAS', version: 0 });
   });
 
   it('guarda o ícone', () => {

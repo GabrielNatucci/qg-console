@@ -259,7 +259,14 @@ describe('updateService', () => {
     expect(loadPage().services[0]).toMatchObject({ name: 'NAS da sala', monitoring: true, version: 3 });
   });
 
-  it.each(['', 'abc', '0'])('recusa versão ausente ou inválida %j sem gravar', async (version) => {
+  it('a versão 0, de um rascunho antigo, dá conflito até num serviço nunca editado', async () => {
+    const service = createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan', monitoring: false });
+    const result = await editService({ id: String(service.id), version: '0', name: 'X', url: 'http://nas.lan', options: '1', monitoring: 'on' });
+    expect(result).toMatchObject({ status: 409, data: { current: { name: 'NAS', monitoring: false, version: 1 } } });
+    expect(getService(getDatabase(), service.id)).toEqual(service);
+  });
+
+  it.each(['', 'abc', '-1'])('recusa versão ausente ou inválida %j sem gravar', async (version) => {
     const service = createService(getDatabase(), 1, { name: 'NAS', url: 'http://nas.lan' });
     const result = await editService({ id: String(service.id), version, name: 'X', url: 'http://x.lan' });
     expect(result).toMatchObject({ status: 400, data: { errors: { form: expect.stringContaining('Recarregue') } } });
