@@ -1,34 +1,144 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import BrandIcon from './BrandIcon.svelte';
+
   interface Props {
     dashboardName: string;
+    /** Painel aberto, marcado no seletor. */
+    dashboardId?: number;
+    /** Painéis do seletor, na ordem de criação. */
+    dashboards?: { id: number; name: string }[];
+    /** Abre o modal Configurações. Sem ele, o botão fica desabilitado. */
+    onSettings?: () => void;
+    /** Abre o modal Novo painel. Sem ele, o botão fica desabilitado. */
+    onNewDashboard?: () => void;
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
     /** Há uma sessão de admin: mostra as ações de edição e o botão Sair. */
     admin: boolean;
     /** Abre o modal de cadastro. Sem ele, o botão fica desabilitado. */
     onAddService?: () => void;
+    /** Abre o modal Editar painel. Sem ele, o botão fica desabilitado. */
+    onEditDashboard?: () => void;
   }
 
-  let { dashboardName, admin, onAddService }: Props = $props();
+  let {
+    dashboardName,
+    dashboardId,
+    dashboards = [],
+    admin,
+    onAddService,
+    onEditDashboard,
+    onNewDashboard,
+    onSettings,
+    loginHref = '/login'
+  }: Props = $props();
 
   const comingSoon = 'Disponível em breve';
+
+  // Seletor de painéis: um botão que mostra a lista de links (cada painel tem sua rota).
+  let menuOpen = $state(false);
+  let menuButton: HTMLButtonElement | undefined = $state();
+  let menu: HTMLElement | undefined = $state();
+
+  async function toggleMenu() {
+    menuOpen = !menuOpen;
+    if (!menuOpen) return;
+    await tick();
+    (menu?.querySelector<HTMLElement>('[aria-current="page"]') ?? menu?.querySelector<HTMLElement>('a'))?.focus();
+  }
+
+  function closeMenu(returnFocus = false) {
+    if (!menuOpen) return;
+    menuOpen = false;
+    if (returnFocus) menuButton?.focus();
+  }
+
+  function onMenuKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeMenu(true);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const links = [...(menu?.querySelectorAll<HTMLElement>('a') ?? [])];
+    const index = links.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+    links[(next + links.length) % links.length]?.focus();
+    event.preventDefault();
+  }
+
+  // Fecha ao clicar fora ou quando o foco sai do seletor.
+  function onWindowPointerDown(event: PointerEvent) {
+    if (menuOpen && !(event.target instanceof Node && menuButton?.parentElement?.contains(event.target))) closeMenu();
+  }
+
+  function onSelectorFocusOut(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node && (event.currentTarget as HTMLElement).contains(next))) closeMenu();
+  }
 </script>
+
+<svelte:window onpointerdown={onWindowPointerDown} />
 
 <header class="topbar">
   <div class="topbar__inner">
     <div class="brand">
-      <span class="brand__mark" aria-hidden="true">Q</span>
+      <BrandIcon />
       <span class="brand__name">QGos</span>
     </div>
 
     <span class="divider" aria-hidden="true"></span>
 
     <nav class="dashboards" aria-label="Painéis">
-      <!-- Seletor estático até a issue "Vários painéis". -->
-      <span class="dashboard-current" aria-current="page">
-        {dashboardName}
-        <span class="dashboard-current__caret" aria-hidden="true">▾</span>
-      </span>
+      <div class="selector" onfocusout={onSelectorFocusOut}>
+        <button
+          bind:this={menuButton}
+          type="button"
+          class="dashboard-current"
+          aria-expanded={menuOpen}
+          aria-controls="dashboard-menu"
+          onclick={toggleMenu}
+        >
+          <span class="visually-hidden">Painel atual:</span>
+          <span class="dashboard-current__name">{dashboardName}</span>
+          <span class="dashboard-current__caret" aria-hidden="true">▾</span>
+        </button>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <ul id="dashboard-menu" class="menu" hidden={!menuOpen} bind:this={menu} onkeydown={onMenuKeydown}>
+          {#each dashboards as item (item.id)}
+            <li>
+              <a
+                class="menu__item"
+                href="/painel/{item.id}"
+                aria-current={item.id === dashboardId ? 'page' : undefined}
+                onclick={(event) => {
+                  // O painel já aberto não navega: só fecha a lista, com o foco de volta no seletor.
+                  if (item.id === dashboardId) {
+                    event.preventDefault();
+                    closeMenu(true);
+                  } else closeMenu();
+                }}
+              >
+                <span class="menu__name">{item.name}</span>
+                {#if item.id === dashboardId}
+                  <span class="menu__check" aria-hidden="true">✓</span>
+                {/if}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      </div>
       {#if admin}
-        <button type="button" class="new-dashboard" disabled title={comingSoon}>
+        <button
+          id="new-dashboard-button"
+          type="button"
+          class="new-dashboard"
+          disabled={!onNewDashboard}
+          title={onNewDashboard ? undefined : comingSoon}
+          aria-haspopup="dialog"
+          onclick={onNewDashboard}
+        >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
             <path d="M5 0v10M0 5h10" />
           </svg>
@@ -39,7 +149,16 @@
 
     <div class="actions">
       {#if admin}
-        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Editar painel">
+        <button
+          id="edit-dashboard-button"
+          type="button"
+          class="icon-button icon-button--active"
+          disabled={!onEditDashboard}
+          title={onEditDashboard ? 'Editar painel' : comingSoon}
+          aria-label="Editar painel"
+          aria-haspopup="dialog"
+          onclick={onEditDashboard}
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M0 16 1.1 11.6 12.7 0 16 3.3 4.4 14.9Z M10.8 1.3 14.7 5.2" />
           </svg>
@@ -58,7 +177,16 @@
             <path d="M7 1v12M1 7h12" />
           </svg>
         </button>
-        <button type="button" class="icon-button" disabled title={comingSoon} aria-label="Configurações">
+        <button
+          id="settings-button"
+          type="button"
+          class="icon-button icon-button--active"
+          disabled={!onSettings}
+          title={onSettings ? 'Configurações' : comingSoon}
+          aria-label="Configurações"
+          aria-haspopup="dialog"
+          onclick={onSettings}
+        >
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
             <path
               d="M7 0h4l.8 2.8 1.3.8 2.9-.7 2 3.2-2.1 2.2v1.4l2.1 2.2-2 3.2-2.9-.7-1.3.8L11 18H7l-.8-2.8-1.3-.8-2.9.7-2-3.2 2.1-2.2V8.3L0 6.1l2-3.2 2.9.7 1.3-.8Z"
@@ -74,7 +202,7 @@
           </button>
         </form>
       {:else}
-        <a class="login-link" href="/login">Entrar</a>
+        <a class="login-link" href={loginHref}>Entrar</a>
       {/if}
     </div>
   </div>
@@ -103,19 +231,6 @@
     flex-shrink: 0;
   }
 
-  .brand__mark {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--qg-radius-lg);
-    background: var(--qg-color-accent);
-    color: var(--qg-color-on-accent);
-    font-size: 1.3125rem;
-    font-weight: var(--qg-weight-heavy);
-    line-height: 1;
-  }
-
   .brand__name {
     font-size: var(--qg-text-brand);
     font-weight: var(--qg-weight-heavy);
@@ -136,17 +251,102 @@
     min-width: 0;
   }
 
+  .selector {
+    position: relative;
+    min-width: 0;
+  }
+
   .dashboard-current {
     display: inline-flex;
     align-items: center;
     gap: var(--qg-space-2);
+    max-width: 100%;
     min-height: 2.5rem;
     padding: 0 0.8125rem;
+    border: 1px solid transparent;
     border-radius: var(--qg-radius-sm);
     background: var(--qg-color-surface-selected);
+    color: var(--qg-color-text);
     font-size: var(--qg-text-md);
     font-weight: var(--qg-weight-bold);
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .dashboard-current:hover,
+  .dashboard-current[aria-expanded='true'] {
+    border-color: var(--qg-color-accent);
+  }
+
+  .dashboard-current__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .menu {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 0.375rem);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 13rem;
+    max-width: min(20rem, calc(100vw - 2rem));
+    max-height: min(24rem, 70vh);
+    margin: 0;
+    padding: 0.375rem;
+    overflow-y: auto;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-surface);
+    box-shadow: 0 10px 30px var(--qg-color-shadow);
+    list-style: none;
+  }
+
+  .menu[hidden] {
+    display: none;
+  }
+
+  .menu__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--qg-space-3);
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: var(--qg-radius-sm);
+    color: var(--qg-color-text);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-semibold);
+    text-decoration: none;
+  }
+
+  .menu__item:hover {
+    background: var(--qg-color-canvas);
+  }
+
+  /* Painel atual: negrito, fundo e marca, além da cor. */
+  .menu__item[aria-current='page'] {
+    background: var(--qg-color-surface-selected);
+    font-weight: var(--qg-weight-bold);
+  }
+
+  .menu__item:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .menu__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu__check {
+    flex-shrink: 0;
+    color: var(--qg-color-accent);
   }
 
   .new-dashboard {
@@ -160,6 +360,14 @@
     font-size: var(--qg-text-sm);
     font-weight: var(--qg-weight-semibold);
     white-space: nowrap;
+  }
+
+  .new-dashboard:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .new-dashboard:hover:not(:disabled) {
+    color: var(--qg-color-accent);
   }
 
   .actions {

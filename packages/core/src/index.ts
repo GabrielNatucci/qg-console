@@ -2,15 +2,30 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+export * from './appearance.js';
 export * from './auth.js';
+export * from './dashboards.js';
+export * from './history.js';
+export * from './icons.js';
+export * from './layout.js';
 export * from './monitoring.js';
 export * from './services.js';
+export * from './widgets.js';
 
 export const migrations = [
   '001_services.sql',
   '002_admin_sessions.sql',
   '003_dashboards.sql',
-  '004_monitoring.sql'
+  '004_monitoring.sql',
+  '005_check_history.sql',
+  '006_dashboard_layout.sql',
+  '007_service_groups_icons.sql',
+  '008_dashboard_appearance.sql',
+  '009_dashboard_widgets.sql',
+  '010_drop_service_groups.sql',
+  '011_app_theme.sql',
+  '012_widgets_position.sql',
+  '013_service_version.sql'
 ];
 
 let database: DatabaseSync | undefined;

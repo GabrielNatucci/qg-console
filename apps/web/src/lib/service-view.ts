@@ -37,6 +37,10 @@ export interface ServiceView {
   checkedAt: number | null;
   monitoring: boolean;
   ignoreTlsErrors: boolean;
+  /** Versão da configuração, enviada na edição para detectar conflitos. */
+  version: number;
+  /** Chave do ícone no catálogo; `null` usa o ícone padrão. */
+  icon: string | null;
 }
 
 /** Campos do formulário de serviço, como o admin digitou. */
@@ -47,12 +51,15 @@ export interface ServiceFormValues {
   monitoring: boolean;
   /** Ignorar erros de certificado. */
   ignoreTlsErrors: boolean;
+  /** Chave do ícone; vazio = ícone padrão. */
+  icon: string;
 }
 
 /** Mensagens de erro do formulário, por campo, e uma geral (`form`). */
 export interface ServiceFormErrors {
   name?: string;
   url?: string;
+  icon?: string;
   form?: string;
 }
 
@@ -60,4 +67,11 @@ export interface ServiceFormErrors {
 export interface EditedService {
   id: number;
   name: string;
+  /** Versão em que a edição se baseia. */
+  version: number;
+}
+
+/** Serviço como está gravado, devolvido quando uma edição desatualizada é recusada. */
+export interface CurrentService extends ServiceFormValues {
+  version: number;
 }

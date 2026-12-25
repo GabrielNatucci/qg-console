@@ -1,15 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isServiceIcon, type ServiceIcon } from './icons.js';
 
 /** Tamanho máximo do nome de um serviço, em caracteres. */
 export const MAX_SERVICE_NAME_LENGTH = 60;
 
 /** Tamanho máximo da URL de um serviço, em caracteres. */
 export const MAX_SERVICE_URL_LENGTH = 2048;
-
-export interface Dashboard {
-  id: number;
-  name: string;
-}
 
 export interface Service {
   id: number;
@@ -24,11 +20,15 @@ export interface Service {
   ignoreTlsErrors: boolean;
   /** Muda quando URL, monitoramento ou TLS mudam; invalida checagens em andamento. */
   checkGeneration: number;
+  /** Aumenta a cada edição do admin (checagens não contam); detecta edições desatualizadas. */
+  version: number;
   /** Resultado da última checagem; `null` enquanto não houver checagem. */
   online: boolean | null;
   latencyMs: number | null;
   /** Horário da última checagem, em milissegundos desde a época Unix. */
   checkedAt: number | null;
+  /** Ícone do catálogo; `null` usa o ícone padrão. */
+  icon: ServiceIcon | null;
 }
 
 /** Campos que o admin preenche no formulário de serviço. */
@@ -39,9 +39,11 @@ export interface ServiceInput {
   monitoring?: boolean;
   /** Ignorar erros de certificado. No cadastro, o padrão é `false`; na edição, mantém o atual. */
   ignoreTlsErrors?: boolean;
+  /** Ícone do catálogo (`null` = padrão). No cadastro, o padrão é `null`; na edição, mantém o atual. */
+  icon?: ServiceIcon | null;
 }
 
-export type ServiceField = 'name' | 'url';
+export type ServiceField = 'name' | 'url' | 'icon';
 export type ServiceErrors = Partial<Record<ServiceField, string>>;
 
 export type ServiceValidation =
@@ -53,6 +55,15 @@ export class ServiceValidationError extends Error {
   constructor(readonly errors: ServiceErrors) {
     super(Object.values(errors).join(' '));
     this.name = 'ServiceValidationError';
+  }
+}
+
+/** Edição recusada: o serviço mudou depois da versão em que ela se baseou. */
+export class ServiceConflictError extends Error {
+  /** `current` é o serviço como está gravado agora. */
+  constructor(readonly current: Service) {
+    super('O serviço foi alterado por outra edição.');
+    this.name = 'ServiceConflictError';
   }
 }
 
@@ -113,6 +124,12 @@ function validateUrl(raw: unknown): string | { error: string } {
   return parsed.href;
 }
 
+function validateIcon(raw: unknown): ServiceIcon | null | { error: string } {
+  if (raw === null || raw === '') return null;
+  if (isServiceIcon(raw)) return raw;
+  return { error: 'Escolha um ícone do catálogo.' };
+}
+
 /**
  * Valida e normaliza os campos do formulário. O nome perde os espaços das pontas
  * e a URL é normalizada (por exemplo, `HTTP://Jellyfin.lan` vira `http://jellyfin.lan/`).
@@ -122,19 +139,24 @@ export function validateServiceInput(raw: {
   url?: unknown;
   monitoring?: unknown;
   ignoreTlsErrors?: unknown;
+  icon?: unknown;
 }): ServiceValidation {
   const name = validateName(raw.name);
   const url = validateUrl(raw.url);
-  if (typeof name === 'string' && typeof url === 'string') {
-    const value: ServiceInput = { name, url };
-    if (typeof raw.monitoring === 'boolean') value.monitoring = raw.monitoring;
-    if (typeof raw.ignoreTlsErrors === 'boolean') value.ignoreTlsErrors = raw.ignoreTlsErrors;
-    return { ok: true, value };
-  }
+  // Ausentes (`undefined`): padrão no cadastro, valor atual na edição.
+  const icon = raw.icon === undefined ? undefined : validateIcon(raw.icon);
   const errors: ServiceErrors = {};
   if (typeof name !== 'string') errors.name = name.error;
   if (typeof url !== 'string') errors.url = url.error;
-  return { ok: false, errors };
+  if (icon !== null && typeof icon === 'object') errors.icon = icon.error;
+  if (typeof name !== 'string' || typeof url !== 'string' || errors.icon) {
+    return { ok: false, errors };
+  }
+  const value: ServiceInput = { name, url };
+  if (typeof raw.monitoring === 'boolean') value.monitoring = raw.monitoring;
+  if (typeof raw.ignoreTlsErrors === 'boolean') value.ignoreTlsErrors = raw.ignoreTlsErrors;
+  if (icon !== undefined) value.icon = icon as ServiceIcon | null;
+  return { ok: true, value };
 }
 
 function assertValid(input: ServiceInput) {
@@ -152,13 +174,15 @@ interface ServiceRow {
   monitoring: number;
   ignore_tls_errors: number;
   check_generation: number;
+  version: number;
   online: number | null;
   latency_ms: number | null;
   checked_at: number | null;
+  icon: string | null;
 }
 
 const SERVICE_COLUMNS =
-  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, online, latency_ms, checked_at';
+  'id, dashboard_id, position, name, url, monitoring, ignore_tls_errors, check_generation, version, online, latency_ms, checked_at, icon';
 
 function toService(row: ServiceRow): Service {
   return {
@@ -170,18 +194,13 @@ function toService(row: ServiceRow): Service {
     monitoring: row.monitoring === 1,
     ignoreTlsErrors: row.ignore_tls_errors === 1,
     checkGeneration: row.check_generation,
+    version: row.version,
     online: row.online === null ? null : row.online === 1,
     latencyMs: row.latency_ms,
-    checkedAt: row.checked_at
+    checkedAt: row.checked_at,
+    // Uma chave que saiu do catálogo volta ao ícone padrão.
+    icon: isServiceIcon(row.icon) ? row.icon : null
   };
-}
-
-/** Painel aberto por padrão: o primeiro na ordem dos painéis. */
-export function getDefaultDashboard(database: DatabaseSync): Dashboard | undefined {
-  const row = database
-    .prepare('SELECT id, name FROM dashboards ORDER BY position, id LIMIT 1')
-    .get() as Dashboard | undefined;
-  return row && { id: row.id, name: row.name };
 }
 
 /** Serviços de um painel, na ordem da grade. */
@@ -204,14 +223,14 @@ export function getService(database: DatabaseSync, id: number): Service | undefi
  * se os campos forem inválidos.
  */
 export function createService(database: DatabaseSync, dashboardId: number, input: ServiceInput): Service {
-  const { name, url, monitoring = true, ignoreTlsErrors = false } = assertValid(input);
+  const { name, url, monitoring = true, ignoreTlsErrors = false, icon = null } = assertValid(input);
   const row = database
     .prepare(
-      `INSERT INTO services (dashboard_id, position, name, url, monitoring, ignore_tls_errors)
-       SELECT ?, coalesce(max(position) + 1, 0), ?, ?, ?, ? FROM services WHERE dashboard_id = ?
+      `INSERT INTO services (dashboard_id, position, name, url, monitoring, ignore_tls_errors, icon)
+       SELECT ?, coalesce(max(position) + 1, 0), ?, ?, ?, ?, ? FROM services WHERE dashboard_id = ?
        RETURNING ${SERVICE_COLUMNS}`
     )
-    .get(dashboardId, name, url, Number(monitoring), Number(ignoreTlsErrors), dashboardId) as unknown as ServiceRow;
+    .get(dashboardId, name, url, Number(monitoring), Number(ignoreTlsErrors), icon, dashboardId) as unknown as ServiceRow;
   return toService(row);
 }
 
@@ -223,11 +242,19 @@ const CHECK_INVALIDATED =
  * Altera um serviço. Devolve o serviço atualizado ou `undefined` se ele não
  * existir. Lança `ServiceValidationError` se os campos forem inválidos.
  *
+ * `version` é a versão em que a edição se baseou. Se o serviço já estiver em
+ * outra, nada é gravado e a função lança `ServiceConflictError`.
+ *
  * Mudar a URL, o monitoramento ou a opção de TLS apaga o último resultado e
  * avança a geração, para que respostas de checagens ainda em voo sejam descartadas.
  */
-export function updateService(database: DatabaseSync, id: number, input: ServiceInput): Service | undefined {
-  const { name, url, monitoring, ignoreTlsErrors } = assertValid(input);
+export function updateService(
+  database: DatabaseSync,
+  id: number,
+  version: number,
+  input: ServiceInput
+): Service | undefined {
+  const { name, url, monitoring, ignoreTlsErrors, icon } = assertValid(input);
   const row = database
     .prepare(
       `UPDATE services SET
@@ -235,21 +262,29 @@ export function updateService(database: DatabaseSync, id: number, input: Service
          url = :url,
          monitoring = coalesce(:monitoring, monitoring),
          ignore_tls_errors = coalesce(:tls, ignore_tls_errors),
+         icon = iif(:setIcon, :icon, icon),
+         version = version + 1,
          check_generation = check_generation + ${CHECK_INVALIDATED},
          online = iif(${CHECK_INVALIDATED}, NULL, online),
          latency_ms = iif(${CHECK_INVALIDATED}, NULL, latency_ms),
          checked_at = iif(${CHECK_INVALIDATED}, NULL, checked_at)
-       WHERE id = :id
+       WHERE id = :id AND version = :version
        RETURNING ${SERVICE_COLUMNS}`
     )
     .get({
       id,
+      version,
       name,
       url,
       monitoring: monitoring === undefined ? null : Number(monitoring),
-      tls: ignoreTlsErrors === undefined ? null : Number(ignoreTlsErrors)
+      tls: ignoreTlsErrors === undefined ? null : Number(ignoreTlsErrors),
+      setIcon: Number(icon !== undefined),
+      icon: icon ?? null
     }) as ServiceRow | undefined;
-  return row && toService(row);
+  if (row) return toService(row);
+  const current = getService(database, id);
+  if (current) throw new ServiceConflictError(current);
+  return undefined;
 }
 
 /** Remove um serviço. Devolve `false` se ele já não existia. */

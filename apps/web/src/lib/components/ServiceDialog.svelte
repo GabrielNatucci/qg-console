@@ -3,8 +3,11 @@
   import { invalidateAll } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { tick } from 'svelte';
+  import { ICON_OPTIONS, iconLabel } from '$lib/icons';
   import { clearServiceDraft, saveServiceDraft } from '$lib/service-draft';
-  import type { EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
+  import { conflictDifferences } from '$lib/service-conflict';
+  import type { CurrentService, EditedService, ServiceFormErrors, ServiceFormValues } from '$lib/service-view';
+  import ServiceIcon from './ServiceIcon.svelte';
 
   interface Props {
     /** Action do formulário, por exemplo `?/addService`. */
@@ -25,6 +28,10 @@
      * modal preenchido depois do login (veja `$lib/service-draft`).
      */
     keepDraft?: boolean;
+    /** Link de Entrar, que volta para este painel depois do login. */
+    loginHref?: string;
+    /** Painel do formulário, guardado no rascunho para retomá-lo só nele. */
+    dashboardId?: number;
   }
 
   let {
@@ -34,10 +41,18 @@
     submitLabel = 'Salvar serviço',
     fallbackFocus,
     onremove,
-    keepDraft = false
+    keepDraft = false,
+    loginHref = '/login',
+    dashboardId
   }: Props = $props();
 
-  const emptyValues: ServiceFormValues = { name: '', url: '', monitoring: true, ignoreTlsErrors: false };
+  const emptyValues: ServiceFormValues = {
+    name: '',
+    url: '',
+    monitoring: true,
+    ignoreTlsErrors: false,
+    icon: ''
+  };
 
   let dialog: HTMLDialogElement | undefined = $state();
   let form: HTMLFormElement | undefined = $state();
@@ -48,6 +63,10 @@
   let sessionExpired = $state(false);
   // Aviso informativo (não é erro), por exemplo ao retomar um rascunho.
   let notice = $state('');
+  // Edição recusada porque o serviço mudou em outra aba: a mensagem e o que está gravado.
+  // Fica até salvar ou usar os dados atuais; salvar de novo se baseia na versão do aviso.
+  let conflict: { message: string; current: CurrentService } | undefined = $state();
+  const differences = $derived(conflict ? conflictDifferences(values, conflict.current) : []);
   let opener: HTMLElement | null = null;
   // Fechamentos em que o foco não volta logo ao botão que abriu o modal: depois de
   // salvar (volta quando a grade atualizar) e ao passar para a confirmação de remoção.
@@ -55,6 +74,8 @@
   // Botão que abriu a edição, guardado enquanto a confirmação de remoção está aberta.
   let openerBeforeRemove: HTMLElement | null = null;
   let removeButton: HTMLButtonElement | undefined = $state();
+  let iconsOpen = $state(false);
+  let iconToggle: HTMLButtonElement | undefined = $state();
 
   const id = $props.id();
 
@@ -72,7 +93,9 @@
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
     values = { ...initial };
+    iconsOpen = false;
     errors = { ...options.errors };
+    conflict = undefined;
     edited = options.service && { ...options.service };
     notice = options.notice ?? '';
     submitting = false;
@@ -105,13 +128,36 @@
 
   function saveDraft() {
     if (!keepDraft) return;
-    saveServiceDraft({ values: $state.snapshot(values), service: $state.snapshot(edited) });
+    saveServiceDraft({
+      values: $state.snapshot(values),
+      service: $state.snapshot(edited),
+      dashboardId
+    });
   }
 
   function focusFirstField() {
+    if (!errors.name && !errors.url && errors.icon) {
+      iconsOpen = true;
+      iconToggle?.focus();
+      return;
+    }
     const field = errors.name ? 'name' : errors.url ? 'url' : errors.form ? undefined : 'name';
     const target = field ? form?.elements.namedItem(field) : form?.querySelector('[data-form-error]');
     if (target instanceof HTMLElement) target.focus();
+  }
+
+  /** Descarta o que foi digitado e continua a edição a partir do que está gravado. */
+  async function useCurrent() {
+    if (!conflict || !edited) return;
+    const { version, ...saved } = conflict.current;
+    values = saved;
+    edited = { ...edited, name: saved.name, version };
+    conflict = undefined;
+    errors = {};
+    sessionExpired = false;
+    notice = 'Os dados atuais do serviço foram carregados.';
+    await tick();
+    focusFirstField();
   }
 
   function restoreFocus() {
@@ -172,10 +218,22 @@
         return;
       }
       if (result.type === 'failure') {
-        const data = result.data as { errors?: ServiceFormErrors } | undefined;
+        const data = result.data as { errors?: ServiceFormErrors; current?: CurrentService } | undefined;
         errors = data?.errors ?? { form: 'Não foi possível salvar o serviço. Tente de novo.' };
+        if (result.status === 409 && data?.current) {
+          conflict = { message: errors.form ?? '', current: data.current };
+          errors = {};
+          await tick();
+          form?.querySelector<HTMLElement>('[data-conflict]')?.focus();
+          // Mostra na grade, atrás do modal, o que foi alterado em outra aba.
+          await invalidateAll();
+          return;
+        }
         // O serviço sumiu (removido em outra aba): atualiza a grade atrás do modal.
-        if (result.status === 404) await invalidateAll();
+        if (result.status === 404) {
+          conflict = undefined;
+          await invalidateAll();
+        }
       } else if (result.type === 'error') {
         sessionExpired = result.status === 401;
         if (sessionExpired) saveDraft();
@@ -223,6 +281,7 @@
     <form bind:this={form} method="POST" {action} class="qg-dialog__form" novalidate use:enhance={submit}>
       {#if edited}
         <input type="hidden" name="id" value={edited.id} />
+        <input type="hidden" name="version" value={conflict?.current.version ?? edited.version} />
       {/if}
       <!-- Indica ao servidor que as opções abaixo estavam no formulário (checkbox desmarcado não é enviado). -->
       <input type="hidden" name="options" value="1" />
@@ -275,6 +334,47 @@
         {/if}
       </div>
 
+      <div class="qg-field">
+        <span class="qg-field__label" id="{id}-icon-label">Ícone</span>
+        <button
+          bind:this={iconToggle}
+          type="button"
+          class="qg-field__input qg-field__select icon-toggle"
+          aria-expanded={iconsOpen}
+          aria-controls="{id}-icons"
+          aria-labelledby="{id}-icon-label {id}-icon-current"
+          aria-describedby={errors.icon ? `${id}-icon-error` : undefined}
+          onclick={() => (iconsOpen = !iconsOpen)}
+        >
+          <span class="icon-toggle__preview" aria-hidden="true"><ServiceIcon icon={values.icon} size={18} /></span>
+          <span id="{id}-icon-current" class="icon-toggle__label">{iconLabel(values.icon)}</span>
+          <span class="icon-toggle__caret" aria-hidden="true">▾</span>
+        </button>
+        {#if errors.icon}
+          <p id="{id}-icon-error" class="qg-field__error">
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            {errors.icon}
+          </p>
+        {/if}
+      </div>
+
+      <!-- Os rádios ficam no formulário mesmo com a lista recolhida, para o ícone ir no envio. -->
+      <fieldset id="{id}-icons" class="icon-picker" hidden={!iconsOpen}>
+        <legend class="visually-hidden">Escolha o ícone</legend>
+        <label class="icon-picker__option" title="Padrão">
+          <input class="visually-hidden" type="radio" name="icon" value="" bind:group={values.icon} />
+          <ServiceIcon icon={null} />
+          <span class="visually-hidden">Padrão</span>
+        </label>
+        {#each ICON_OPTIONS as option (option.key)}
+          <label class="icon-picker__option" title={option.label}>
+            <input class="visually-hidden" type="radio" name="icon" value={option.key} bind:group={values.icon} />
+            <ServiceIcon icon={option.key} />
+            <span class="visually-hidden">{option.label}</span>
+          </label>
+        {/each}
+      </fieldset>
+
       <fieldset class="qg-options">
         <legend class="visually-hidden">Monitoramento</legend>
         <label class="qg-option qg-option--switch">
@@ -305,6 +405,29 @@
         <p class="qg-dialog__notice" role="status">{notice}</p>
       {/if}
 
+      {#if conflict}
+        <div class="conflict">
+          <p class="qg-dialog__error" role="alert" tabindex="-1" data-conflict>
+            <span class="qg-field__error-mark" aria-hidden="true">!</span>
+            <span>{conflict.message}</span>
+          </p>
+          {#if differences.length > 0}
+            <p>O que está salvo agora e é diferente do formulário:</p>
+            <ul class="conflict__list">
+              {#each differences as difference (difference.label)}
+                <li>{difference.label}: <strong>{difference.saved}</strong></li>
+              {/each}
+            </ul>
+            <p>Salvar mesmo assim substitui esses valores pelos do formulário.</p>
+          {:else}
+            <p>O formulário está igual ao que está salvo agora.</p>
+          {/if}
+          <button type="button" class="qg-button conflict__action" disabled={submitting} onclick={useCurrent}>
+            Usar dados atuais
+          </button>
+        </div>
+      {/if}
+
       {#if errors.form}
         <p class="qg-dialog__error" role="alert" tabindex="-1" data-form-error>
           <span class="qg-field__error-mark" aria-hidden="true">!</span>
@@ -312,7 +435,7 @@
             {errors.form}
             {#if sessionExpired}
               <!-- Guarda também o que foi alterado depois do aviso. -->
-              <a href="/login" onclick={goToLogin}>Entrar</a>
+              <a href={loginHref} onclick={goToLogin}>Entrar</a>
             {/if}
           </span>
         </p>
@@ -320,7 +443,7 @@
 
       <!-- Anuncia os erros dos campos para leitores de tela. -->
       <p class="visually-hidden" aria-live="polite">
-        {[errors.name, errors.url].filter(Boolean).join(' ')}
+        {[errors.name, errors.url, errors.icon].filter(Boolean).join(' ')}
       </p>
 
       <footer class="qg-dialog__footer">
@@ -340,9 +463,99 @@
           Cancelar
         </button>
         <button type="submit" class="qg-button qg-button--primary" disabled={submitting}>
-          {submitting ? 'Salvando…' : submitLabel}
+          {submitting ? 'Salvando…' : conflict ? 'Salvar mesmo assim' : submitLabel}
         </button>
       </footer>
     </form>
   </div>
 </dialog>
+
+<style>
+  .conflict {
+    display: flex;
+    flex-direction: column;
+    gap: var(--qg-space-2);
+    padding: var(--qg-space-3);
+    border: 1px solid var(--qg-color-status-offline);
+    border-radius: var(--qg-radius-md);
+    font-size: var(--qg-text-sm);
+    font-weight: var(--qg-weight-medium);
+  }
+
+  .conflict__list {
+    margin: 0;
+    padding-left: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .conflict__action {
+    align-self: flex-start;
+  }
+
+  .icon-toggle {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--qg-space-2);
+    text-align: left;
+  }
+
+  .icon-toggle__preview {
+    flex-shrink: 0;
+    color: var(--qg-color-accent);
+  }
+
+  .icon-toggle__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .icon-toggle__caret {
+    flex-shrink: 0;
+  }
+
+  .icon-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(2.625rem, 1fr));
+    gap: var(--qg-space-2);
+    margin: calc(-1 * var(--qg-space-2)) 0 0;
+    padding: var(--qg-space-3);
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-md);
+    background: var(--qg-color-canvas);
+  }
+
+  .icon-picker[hidden] {
+    display: none;
+  }
+
+  .icon-picker__option {
+    display: grid;
+    place-items: center;
+    height: 2.625rem;
+    border: 1px solid var(--qg-color-border);
+    border-radius: var(--qg-radius-sm);
+    background: var(--qg-color-surface);
+    color: var(--qg-color-accent);
+    cursor: pointer;
+  }
+
+  .icon-picker__option:hover {
+    border-color: var(--qg-color-accent);
+  }
+
+  /* Selecionado: borda mais grossa e fundo, além da cor. */
+  .icon-picker__option:has(input:checked) {
+    border-color: var(--qg-color-accent);
+    box-shadow: inset 0 0 0 1px var(--qg-color-accent);
+    background: var(--qg-color-surface-selected);
+  }
+
+  .icon-picker__option:has(input:focus-visible) {
+    outline: 2px solid var(--qg-color-focus);
+    outline-offset: 2px;
+  }
+</style>

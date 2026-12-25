@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { STATUS_HINTS, STATUS_LABELS, type ServiceView } from '$lib/service-view';
+  import ServiceIcon from './ServiceIcon.svelte';
 
   interface Props {
     service: ServiceView;
+    /** Formato do cartão: retangular (padrão) ou quadrado. */
+    shape?: 'rectangular' | 'square';
     /** Mostra o botão de edição (só para o admin). */
     onedit?: (service: ServiceView) => void;
   }
 
-  let { service, onedit }: Props = $props();
+  let { service, shape = 'rectangular', onedit }: Props = $props();
 
   const tints = ['lavender', 'sky', 'mint'] as const;
 
@@ -28,14 +31,16 @@
     const time = new Date(service.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return `${hint} Última verificação às ${time}.`;
   });
-  // Até existir o catálogo de ícones, o cartão mostra a inicial do nome.
-  const initial = $derived(([...service.name][0] ?? '?').toLocaleUpperCase('pt-BR'));
   const tint = $derived(tints[service.id % tints.length]);
+  const square = $derived(shape === 'square');
+  const squareHint = $derived(
+    square ? `${service.name} · ${service.host}` : undefined
+  );
 </script>
 
-<article class="card" aria-labelledby="service-{service.id}">
+<article class="card" class:card--square={shape === 'square'} aria-labelledby="service-{service.id}">
   <div class="card__header">
-    <span class="card__icon card__icon--{tint}" aria-hidden="true">{initial}</span>
+    <span class="card__icon card__icon--{tint}" aria-hidden="true"><ServiceIcon icon={service.icon} /></span>
     <div class="card__title">
       <h3 id="service-{service.id}" class="card__name">{service.name}</h3>
     </div>
@@ -43,7 +48,8 @@
       <span class="status__dot" aria-hidden="true"></span>
       <span class="visually-hidden">Status:</span>
       {statusLabel}
-      {#if service.latencyMs !== null}
+      <!-- O cartão quadrado não tem espaço para a latência (como no design). -->
+      {#if service.latencyMs !== null && !square}
         <span class="status__latency">· {service.latencyMs} ms</span>
       {/if}
     </p>
@@ -63,7 +69,9 @@
     {/if}
   </div>
 
-  <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer">
+  <!-- No cartão quadrado, nome e endereço cortam em uma linha: a dica do
+       link (que cobre o cartão) mostra o texto inteiro ao passar o mouse. -->
+  <a class="card__link" href={service.url} target="_blank" rel="noopener noreferrer" title={squareHint}>
     <span class="card__host">{service.host}</span>
     <span class="card__arrow" aria-hidden="true">↗</span>
     <span class="visually-hidden">(abrir {service.name} em nova aba)</span>
@@ -103,13 +111,17 @@
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    width: 2.375rem;
-    height: 2.375rem;
+    width: var(--qg-card-icon-size);
+    height: var(--qg-card-icon-size);
     border-radius: var(--qg-radius-icon);
     color: var(--qg-color-accent);
     font-size: var(--qg-text-icon);
-    font-weight: var(--qg-weight-bold);
     line-height: 1;
+  }
+
+  .card__icon :global(svg) {
+    width: 1em;
+    height: 1em;
   }
 
   .card__icon--lavender {
@@ -260,5 +272,110 @@
     font-size: var(--qg-text-base);
     font-weight: var(--qg-weight-bold);
     line-height: 1;
+  }
+
+  /*
+   * Cartão quadrado: ícone e editar no topo (a seta fica no canto); nome;
+   * endereço; status embaixo. O cabeçalho vira parte da grade do cartão
+   * (display: contents), sem mudar a ordem de leitura. O link continua com caixa
+   * própria, para receber o foco do teclado.
+   */
+  .card--square {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      'icon . edit'
+      'title title title'
+      'link link link'
+      'status status status';
+    align-items: start;
+    /* Espaços verticais justos, como no design, para o conteúdo caber no quadrado. */
+    gap: 0 0.375rem;
+    /*
+     * Quadrado na largura da coluna (a célula da grade é um container). Nome e
+     * endereço ocupam uma linha cada, então o conteúdo sempre cabe.
+     */
+    flex: 1;
+    min-width: 0;
+    min-height: 100cqi;
+    padding: 0.8125rem 0.875rem 0.5rem;
+  }
+
+  .card--square .card__header {
+    display: contents;
+  }
+
+  .card--square .card__link {
+    grid-area: link;
+    min-width: 0;
+    margin-top: 0.25rem;
+    padding-top: 0.3125rem;
+    border-top: 1px solid var(--qg-color-border);
+  }
+
+  .card--square .card__icon {
+    grid-area: icon;
+    width: 2.125rem;
+    height: 2.125rem;
+    font-size: 1.25rem;
+  }
+
+  .card--square .card__edit {
+    grid-area: edit;
+    width: 1.75rem;
+    height: 1.75rem;
+    /* Espaço para a seta, no canto superior direito. */
+    margin-right: 1.25rem;
+  }
+
+  .card--square .card__arrow {
+    position: absolute;
+    top: 1.375rem;
+    right: 0.875rem;
+  }
+
+  .card--square .card__title {
+    grid-area: title;
+    min-width: 0;
+    margin-top: 0.125rem;
+  }
+
+  /* Altura de linha fixa: o conteúdo cabe no quadrado (--qg-square-card-size). */
+  .card--square .card__name {
+    overflow: hidden;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card--square .card__host {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.625rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card--square .status {
+    grid-area: status;
+    align-self: end;
+    margin-top: 0.3125rem;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  /* Na densidade compacta, o quadrado é menor: ícone e margens encolhem junto. */
+  :global(.services--compact) .card--square {
+    padding: 0.625rem 0.75rem 0.4375rem;
+  }
+
+  :global(.services--compact) .card--square .card__icon {
+    width: 1.875rem;
+    height: 1.875rem;
+    font-size: 1.125rem;
   }
 </style>

@@ -17,7 +17,7 @@ node scripts/smoke.mjs     # smoke test contra a stack de pé
 docker compose -f compose.yaml -f compose.build.yaml down --volumes      # derrubar
 ```
 
-Se a porta 3000 estiver ocupada (por exemplo, outra worktree), use `QG_PORT=<porta>` e `QG_ORIGIN=http://localhost:<porta>`.
+Se a porta 3000 estiver ocupada (por exemplo, outra worktree), use `QG_PORT=<porta>` nos comandos do Compose e no smoke.
 
 ## Branches
 

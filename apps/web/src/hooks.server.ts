@@ -1,11 +1,11 @@
-import { ensureAdmin, getDatabase, isValidSession } from '@qg/core';
+import { ensureAdmin, getAppTheme, getDatabase, isValidSession } from '@qg/core';
 import { json, type Handle, type RequestEvent, type ServerInit } from '@sveltejs/kit';
 import {
   clearSessionCookie,
   isSafeMethod,
   isSameOrigin,
   PUBLIC_WRITE_PATHS,
-  SESSION_COOKIE
+  sessionCookieName
 } from '$lib/server/security';
 
 export const init: ServerInit = async () => {
@@ -22,7 +22,7 @@ export const init: ServerInit = async () => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const token = event.cookies.get(SESSION_COOKIE);
+  const token = event.cookies.get(sessionCookieName(event.url));
   event.locals.admin = token ? isValidSession(getDatabase(), token) : false;
   if (token && !event.locals.admin) clearSessionCookie(event.cookies, event.url);
 
@@ -35,7 +35,15 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
 
-  return resolve(event);
+  // O tema é o da aplicação, igual em todas as páginas. A página de um painel já
+  // o leu no load (`locals.theme`), junto com os dados que entrega.
+  let theme: string | undefined;
+  return resolve(event, {
+    transformPageChunk: ({ html }) => {
+      theme ??= event.locals.theme ?? getAppTheme(getDatabase());
+      return html.replace('%qg.theme%', theme);
+    }
+  });
 };
 
 /**

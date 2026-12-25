@@ -1,7 +1,8 @@
 <script lang="ts">
+  import BrandIcon from '$lib/components/BrandIcon.svelte';
   import type { PageProps } from './$types';
 
-  let { form }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   let passwordInput: HTMLInputElement | undefined = $state();
 
@@ -17,8 +18,8 @@
 
 <main class="login">
   <div class="login__card">
-    <a class="brand" href="/">
-      <span class="brand__mark" aria-hidden="true">Q</span>
+    <a class="brand" href={data.next}>
+      <BrandIcon />
       <span class="brand__name">QGos</span>
     </a>
 
@@ -28,6 +29,7 @@
     <form method="POST" class="login__form">
       <!-- Ajuda gerenciadores de senha a associar a credencial. -->
       <input type="text" name="username" value="admin" autocomplete="username" hidden readonly />
+      <input type="hidden" name="next" value={data.next} />
 
       <label class="field">
         <span class="field__label">Senha</span>
@@ -53,7 +55,7 @@
       <button type="submit" class="login__submit">Entrar</button>
     </form>
 
-    <a class="login__back" href="/">
+    <a class="login__back" href={data.next}>
       <span aria-hidden="true">←</span> Voltar ao painel
     </a>
   </div>
@@ -85,19 +87,6 @@
     margin-bottom: var(--qg-space-6);
     color: var(--qg-color-text);
     text-decoration: none;
-  }
-
-  .brand__mark {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--qg-radius-lg);
-    background: var(--qg-color-accent);
-    color: var(--qg-color-on-accent);
-    font-size: 1.3125rem;
-    font-weight: var(--qg-weight-heavy);
-    line-height: 1;
   }
 
   .brand__name {

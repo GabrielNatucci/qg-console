@@ -1,11 +1,15 @@
 import { getDatabase, loginAdmin } from '@qg/core';
 import { fail, redirect } from '@sveltejs/kit';
+import { safeReturnPath } from '$lib/login';
 import { loginLimiter } from '$lib/server/login-limiter';
 import { setSessionCookie } from '$lib/server/security';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-  if (locals.admin) redirect(303, '/');
+export const load: PageServerLoad = ({ locals, url }) => {
+  // Depois de entrar, volta para o painel de onde o admin veio (`?next=/painel/2`).
+  const next = safeReturnPath(url.searchParams.get('next'));
+  if (locals.admin) redirect(303, next);
+  return { next };
 };
 
 export const actions: Actions = {
@@ -18,7 +22,8 @@ export const actions: Actions = {
     // que requisições simultâneas não ultrapassem o limite. Um login certo zera a contagem.
     loginLimiter.registerFailure(client);
 
-    const password = (await request.formData()).get('password');
+    const data = await request.formData();
+    const password = data.get('password');
     if (typeof password !== 'string' || password === '') {
       // Sem senha não houve conferência: a tentativa não conta.
       loginLimiter.undoFailure(client);
@@ -30,6 +35,6 @@ export const actions: Actions = {
 
     loginLimiter.reset(client);
     setSessionCookie(cookies, url, session.token, session.expiresAt);
-    redirect(303, '/');
+    redirect(303, safeReturnPath(data.get('next')));
   }
 };

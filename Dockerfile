@@ -23,8 +23,9 @@ USER node
 FROM runtime AS web
 ENV HOST=0.0.0.0 PORT=3000
 COPY --from=build /app/apps/web/build apps/web/build
+COPY --from=build /app/apps/web/server/*.js apps/web/server/
 EXPOSE 3000
-CMD ["node", "apps/web/build/index.js"]
+CMD ["node", "apps/web/server/index.js"]
 
 FROM runtime AS worker
 COPY --from=build /app/apps/worker/dist apps/worker/dist

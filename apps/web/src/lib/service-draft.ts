@@ -5,6 +5,8 @@ export interface ServiceDraft {
   values: ServiceFormValues;
   /** Serviço em edição; ausente no cadastro. */
   service?: EditedService;
+  /** Painel em que o formulário foi aberto. */
+  dashboardId?: number;
 }
 
 // Uma chave só: o rascunho mais recente (cadastro ou edição) substitui o anterior.
@@ -20,7 +22,11 @@ export function saveServiceDraft(draft: ServiceDraft) {
 
 /** Lê e apaga o rascunho guardado, se houver um válido. */
 export function takeServiceDraft(): ServiceDraft | undefined {
-  let draft: { values?: Partial<Record<keyof ServiceFormValues, unknown>>; service?: Partial<EditedService> } | null;
+  let draft: {
+    values?: Partial<Record<keyof ServiceFormValues, unknown>>;
+    service?: Partial<EditedService>;
+    dashboardId?: unknown;
+  } | null;
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
@@ -33,17 +39,23 @@ export function takeServiceDraft(): ServiceDraft | undefined {
   if (typeof name !== 'string' || typeof url !== 'string') return undefined;
   const monitoring = draft?.values?.monitoring;
   const ignoreTlsErrors = draft?.values?.ignoreTlsErrors;
+  const icon = draft?.values?.icon;
   const values: ServiceFormValues = {
     name,
     url,
     monitoring: typeof monitoring === 'boolean' ? monitoring : true,
-    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false
+    ignoreTlsErrors: typeof ignoreTlsErrors === 'boolean' ? ignoreTlsErrors : false,
+    icon: typeof icon === 'string' ? icon : ''
   };
   const service = draft?.service;
+  const dashboardId = typeof draft?.dashboardId === 'number' ? { dashboardId: draft.dashboardId } : {};
   if (service && typeof service.id === 'number' && typeof service.name === 'string') {
-    return { values, service: { id: service.id, name: service.name } };
+    // Rascunho guardado antes de existir a versão: não dá para saber em que estado ele se
+    // baseou. A versão 0 nunca está gravada, então salvar mostra o aviso de conflito.
+    const version = typeof service.version === 'number' ? service.version : 0;
+    return { values, service: { id: service.id, name: service.name, version }, ...dashboardId };
   }
-  return { values };
+  return { values, ...dashboardId };
 }
 
 /** Apaga o rascunho guardado, se houver. */

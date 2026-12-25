@@ -2,8 +2,8 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import TopBar from './TopBar.svelte';
 
-function renderBar(admin: boolean, onAddService?: () => void) {
-  return render(TopBar, { props: { dashboardName: 'Homelab', admin, onAddService } }).body;
+function renderBar(admin: boolean, onAddService?: () => void, onEditDashboard?: () => void) {
+  return render(TopBar, { props: { dashboardName: 'Homelab', admin, onAddService, onEditDashboard } }).body;
 }
 
 function addButton(html: string) {
@@ -35,5 +35,20 @@ describe('TopBar', () => {
     expect(button).toBeDefined();
     expect(button).not.toContain('disabled');
     expect(button).toContain('aria-haspopup="dialog"');
+  });
+
+  it('habilita Editar painel quando o painel trata o clique', () => {
+    const editButton = (html: string) => html.match(/<button[^>]*aria-label="Editar painel"[^>]*>/)?.[0];
+    expect(editButton(renderBar(true))).toContain('disabled');
+    const button = editButton(renderBar(true, undefined, () => {}));
+    expect(button).not.toContain('disabled');
+    expect(button).toContain('aria-haspopup="dialog"');
+  });
+
+  it('Configurações fica habilitado quando a página passa a ação', () => {
+    const settings = (html: string) => html.match(/<button[^>]*aria-label="Configurações"[^>]*>/)?.[0];
+    expect(settings(renderBar(true))).toContain('disabled');
+    const html = render(TopBar, { props: { dashboardName: 'Homelab', admin: true, onSettings: () => {} } }).body;
+    expect(settings(html)).not.toContain('disabled');
   });
 });

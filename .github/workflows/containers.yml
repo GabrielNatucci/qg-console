@@ -11,7 +11,19 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    name: verify (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Uma arquitetura com falha não esconde o resultado da outra.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            node: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            node: arm64
+            runner: ubuntu-24.04-arm
     env:
       # Senha descartável, usada só pelo smoke para testar login e logout.
       QG_ADMIN_PASSWORD: smoke-test-password
@@ -25,7 +37,31 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: docker compose -f compose.yaml -f compose.build.yaml up --build --wait --wait-timeout 120
+      # Falha se o runner, as imagens ou o Node.js dos containers não forem da arquitetura esperada: o smoke tem de rodar nela, sem emulação.
+      - name: Arquitetura do runner e dos containers
+        env:
+          EXPECTED: linux/${{ matrix.arch }}
+          EXPECTED_NODE: ${{ matrix.node }}
+        run: |
+          runner=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+          echo "runner: $runner ($(uname -m))"
+          [ "$runner" = "$EXPECTED" ]
+          for service in web worker; do
+            image=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "qg-console-$service:local")
+            process=$(docker compose -f compose.yaml -f compose.build.yaml exec -T "$service" node -p 'process.arch')
+            echo "$service: imagem $image, Node.js $process"
+            [ "$image" = "$EXPECTED" ]
+            [ "$process" = "$EXPECTED_NODE" ]
+          done
       - run: node scripts/smoke.mjs
+      # De novo, agora com a stack configurada para ficar atrás de um proxy HTTPS.
+      - name: Smoke atrás de um proxy
+        env:
+          QG_PROTOCOL_HEADER: x-forwarded-proto
+          QG_HOST_HEADER: x-forwarded-host
+        run: |
+          docker compose -f compose.yaml -f compose.build.yaml up --wait --wait-timeout 120
+          node scripts/smoke.mjs
       - if: failure()
         run: docker compose -f compose.yaml -f compose.build.yaml logs
       - if: always()

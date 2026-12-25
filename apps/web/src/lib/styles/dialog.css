@@ -17,7 +17,7 @@
 }
 
 .qg-dialog::backdrop {
-  background: rgb(21 38 60 / 0.45);
+  background: var(--qg-color-backdrop);
 }
 
 .qg-dialog__content {
@@ -101,6 +101,11 @@
   font: inherit;
   font-size: var(--qg-text-sm);
   font-weight: var(--qg-weight-medium);
+}
+
+.qg-field__select {
+  font-weight: var(--qg-weight-bold);
+  cursor: pointer;
 }
 
 .qg-field__input--mono {

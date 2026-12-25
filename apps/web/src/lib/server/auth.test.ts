@@ -15,7 +15,7 @@ import { handle } from '../../hooks.server';
 import { POST as logout } from '../../routes/logout/+server';
 import { actions } from '../../routes/login/+page.server';
 import { loginLimiter, MAX_FAILED_LOGINS } from './login-limiter';
-import { SESSION_COOKIE } from './security';
+import { SECURE_SESSION_COOKIE, SESSION_COOKIE } from './security';
 import { fakeCookies, formRequest, ORIGIN } from './test-helpers';
 
 const PASSWORD = 'senha-de-teste-123';
@@ -48,8 +48,8 @@ async function runHandle(request: Request, cookies = fakeCookies()) {
   return { event, resolve, response };
 }
 
-async function login(password: string, cookies = fakeCookies()) {
-  const request = formRequest('/login', { password });
+async function login(password: string, cookies = fakeCookies(), extra: Record<string, string> = {}) {
+  const request = formRequest('/login', { password, ...extra });
   const event = {
     request,
     url: new URL(request.url),
@@ -111,6 +111,22 @@ describe('handle', () => {
     expect(event.locals.admin).toBe(false);
     expect(cookies.jar.has(SESSION_COOKIE)).toBe(false);
   });
+
+  it('não usa o nome de cookie antigo, que pode ter ficado como Secure no navegador', () => {
+    expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).not.toContain('qg_session');
+  });
+
+  it('separa a sessão de HTTPS da de HTTP no mesmo host', async () => {
+    const { token } = createSession(getDatabase());
+    const jar = { [SECURE_SESSION_COOKIE]: token, [SESSION_COOKIE]: 'token-invalido' };
+    const secure = await runHandle(new Request('https://qg.test/'), fakeCookies(jar));
+    expect(secure.event.locals.admin).toBe(true);
+    const cookies = fakeCookies(jar);
+    const plain = await runHandle(new Request('http://qg.test/'), cookies);
+    expect(plain.event.locals.admin).toBe(false);
+    expect(cookies.jar.has(SESSION_COOKIE)).toBe(false);
+    expect(cookies.jar.has(SECURE_SESSION_COOKIE)).toBe(true);
+  });
 });
 
 describe('login', () => {
@@ -125,6 +141,13 @@ describe('login', () => {
       sameSite: 'lax',
       secure: false
     });
+  });
+
+  it('volta para o painel de onde veio, nunca para outro site', async () => {
+    const back = await login(PASSWORD, fakeCookies(), { next: '/painel/2' });
+    expect(back.thrown).toMatchObject({ status: 303, location: '/painel/2' });
+    const evil = await login(PASSWORD, fakeCookies(), { next: '//evil.example' });
+    expect(evil.thrown).toMatchObject({ status: 303, location: '/' });
   });
 
   it('com a senha errada recusa sem criar sessão', async () => {
@@ -157,7 +180,8 @@ describe('login', () => {
     const cookies = fakeCookies();
     const event = { request, url: new URL(request.url), cookies, getClientAddress: () => '10.0.0.9' } as AnyEvent;
     await expect(actions.default(event)).rejects.toSatisfy(isRedirect);
-    expect(cookies.options.get(SESSION_COOKIE)).toMatchObject({ secure: true });
+    expect(cookies.options.get(SECURE_SESSION_COOKIE)).toMatchObject({ secure: true, path: '/' });
+    expect(cookies.jar.has(SESSION_COOKIE)).toBe(false);
   });
 
   it('conta tentativas simultâneas antes de verificar a senha', async () => {
